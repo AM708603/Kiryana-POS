@@ -4,175 +4,246 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Kiryana POS</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
 <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+<style>body{font-family:Inter,system-ui,sans-serif}input:focus,select:focus{outline:2px solid #10b981;outline-offset:-1px}</style>
 </head>
-<body class="bg-stone-100 text-stone-900">
+<body class="bg-slate-50 text-slate-800">
 <div id="root"></div>
 <script type="text/babel">
 const { useState, useEffect } = React;
 const API = "https://sweet-field-386e.amworkmanage.workers.dev";
-const rs = p => "Rs " + ((p || 0) / 100).toLocaleString("en-PK", { maximumFractionDigits: 2 });
 const TK = "pos_token";
-
+const rs = p => "Rs " + ((p || 0) / 100).toLocaleString("en-PK", { maximumFractionDigits: 2 });
 async function api(path, { method = "GET", body } = {}) {
   const t = localStorage.getItem(TK);
-  const r = await fetch(API + path, {
-    method,
-    headers: { "Content-Type": "application/json", ...(t ? { Authorization: "Bearer " + t } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const r = await fetch(API + path, { method, headers: { "Content-Type": "application/json", ...(t ? { Authorization: "Bearer " + t } : {}) }, body: body ? JSON.stringify(body) : undefined });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) { const e = new Error(d.error || "Request failed"); e.status = r.status; throw e; }
+  if (!r.ok) throw new Error(d.error || "Request failed");
   return d;
 }
+const I = {
+  home: "M3 12l9-9 9 9M5 10v10h14V10", cart: "M6 6h15l-2 9H8L6 6zm0 0L5 3H2M9 20a1 1 0 100-2 1 1 0 000 2zm9 0a1 1 0 100-2 1 1 0 000 2z",
+  box: "M21 8l-9-5-9 5v8l9 5 9-5V8zM3 8l9 5 9-5M12 13v8", truck: "M1 6h13v10H1zM14 10h4l3 3v3h-7M6 19a2 2 0 100-4 2 2 0 000 4zm11 0a2 2 0 100-4 2 2 0 000 4z",
+  store: "M3 9l1-5h16l1 5M3 9v11h18V9M3 9h18M9 20v-6h6v6", out: "M9 21H5V3h4M16 17l5-5-5-5M21 12H9", plus: "M12 5v14M5 12h14", alert: "M12 9v4m0 4h.01M10.3 3.9L2 18a2 2 0 001.7 3h16.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z", x: "M6 6l12 12M18 6L6 18",
+};
+const Ic = ({ n, c = "w-5 h-5" }) => <svg className={c} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d={I[n]} /></svg>;
+const inp = "border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm w-full";
+const btn = "bg-emerald-600 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-emerald-700 disabled:opacity-50 inline-flex items-center justify-center gap-2";
+const Card = ({ title, action, children, className = "" }) => (
+  <section className={"bg-white rounded-xl border border-slate-200 shadow-sm " + className}>
+    {title && <div className="flex justify-between items-center px-5 py-4 border-b border-slate-100"><h2 className="font-semibold">{title}</h2>{action}</div>}
+    <div className="p-5">{children}</div>
+  </section>
+);
+const Stat = ({ label, value, tone = "slate", hint }) => {
+  const t = { slate: "bg-slate-100 text-slate-600", green: "bg-emerald-100 text-emerald-700", amber: "bg-amber-100 text-amber-700" }[tone];
+  return <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5"><span className={"text-xs font-semibold px-2 py-1 rounded-full " + t}>{label}</span><div className="text-2xl font-bold mt-3">{value}</div>{hint && <div className="text-xs text-slate-500 mt-1">{hint}</div>}</div>;
+};
+const Empty = ({ children }) => <p className="text-sm text-slate-500 py-6 text-center">{children}</p>;
 
-const inp = "border border-stone-300 rounded-lg px-3 py-2 w-full focus:outline-none focus:ring-2 focus:ring-emerald-600";
-const btn = "bg-emerald-700 text-white rounded-lg px-4 py-2 font-semibold hover:bg-emerald-800 disabled:opacity-50";
+function Shell({ tabs, tab, setTab, user, logout, children, toast }) {
+  const title = tabs.find(t => t[0] === tab)[1];
+  return (
+    <div className="min-h-screen md:flex">
+      <aside className="hidden md:flex flex-col w-60 bg-slate-900 text-slate-300 fixed inset-y-0 p-4">
+        <div className="flex items-center gap-2 text-white font-bold text-lg px-2 mb-8"><span className="w-8 h-8 rounded-lg bg-emerald-500 grid place-items-center"><Ic n="store" c="w-4 h-4" /></span>Kiryana</div>
+        {tabs.map(([k, l, i]) => <button key={k} onClick={() => setTab(k)} className={"flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium mb-1 " + (tab === k ? "bg-emerald-500/15 text-emerald-400" : "hover:bg-slate-800")}><Ic n={i} />{l}</button>)}
+        <div className="mt-auto border-t border-slate-800 pt-4 px-2 text-sm"><div className="text-white truncate">{user.name || user.phone}</div><div className="text-xs text-slate-500 mb-3">{user.role.replace("_", " ")}</div>
+          <button onClick={logout} className="flex items-center gap-2 text-slate-400 hover:text-white"><Ic n="out" c="w-4 h-4" />Sign out</button></div>
+      </aside>
+      <div className="flex-1 md:ml-60 pb-20 md:pb-0 min-w-0">
+        <header className="sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-slate-200 px-5 py-4 flex justify-between items-center">
+          <h1 className="text-xl font-semibold">{title}</h1>
+          <button onClick={logout} className="md:hidden text-slate-500"><Ic n="out" /></button>
+          <span className="hidden md:block text-sm text-slate-500">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</span>
+        </header>
+        <main className="p-5 max-w-6xl mx-auto">{children}</main>
+      </div>
+      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex z-20">
+        {tabs.map(([k, l, i]) => <button key={k} onClick={() => setTab(k)} className={"flex-1 py-2 flex flex-col items-center text-xs gap-1 " + (tab === k ? "text-emerald-600 font-semibold" : "text-slate-500")}><Ic n={i} />{l}</button>)}
+      </nav>
+      {toast && <div className="fixed bottom-24 md:bottom-6 right-4 left-4 md:left-auto md:w-80 bg-slate-900 text-white text-sm rounded-xl px-4 py-3 shadow-lg z-30">{toast}</div>}
+    </div>
+  );
+}
 
 function Login({ onDone }) {
-  const [phone, setPhone] = useState(""), [code, setCode] = useState(""), [sent, setSent] = useState(false);
-  const [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
-  async function send() {
-    setBusy(true); setMsg("");
-    try { const d = await api("/auth/send-otp", { method: "POST", body: { phone } }); setSent(true); setMsg(d.devOtp ? "Your OTP is " + d.devOtp : "OTP sent to " + phone); }
-    catch (e) { setMsg(e.message); }
-    setBusy(false);
-  }
-  async function verify() {
-    setBusy(true); setMsg("");
-    try { const d = await api("/auth/verify-otp", { method: "POST", body: { phone, code } }); localStorage.setItem(TK, d.token); onDone(d.user); }
-    catch (e) { setMsg(e.message); }
-    setBusy(false);
-  }
+  const [phone, setPhone] = useState(""), [code, setCode] = useState(""), [sent, setSent] = useState(false), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+  async function go(fn) { setBusy(true); setMsg(""); try { await fn(); } catch (e) { setMsg(e.message); } setBusy(false); }
+  const send = () => go(async () => { const d = await api("/auth/send-otp", { method: "POST", body: { phone } }); setSent(true); setMsg(d.devOtp ? "Your OTP is " + d.devOtp : "OTP sent to " + phone); });
+  const verify = () => go(async () => { const d = await api("/auth/verify-otp", { method: "POST", body: { phone, code } }); localStorage.setItem(TK, d.token); onDone(d.user); });
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="bg-white p-8 rounded-2xl shadow w-full max-w-sm">
-        <h1 className="text-2xl font-bold text-emerald-800 mb-1">Kiryana POS</h1>
-        <p className="text-stone-500 text-sm mb-6">Sign in with your shop phone number</p>
-        {!sent ? (<>
-          <input className={inp + " mb-3"} type="tel" placeholder="03001234567" value={phone} onChange={e => setPhone(e.target.value)} />
-          <button className={btn + " w-full"} disabled={busy} onClick={send}>{busy ? "Sending…" : "Send OTP"}</button>
-        </>) : (<>
-          <input className={inp + " mb-3 text-center tracking-widest text-lg"} maxLength={6} placeholder="6-digit OTP" value={code} onChange={e => setCode(e.target.value)} />
-          <button className={btn + " w-full"} disabled={busy} onClick={verify}>{busy ? "Checking…" : "Sign in"}</button>
-          <button className="w-full mt-3 text-sm text-stone-500" onClick={() => setSent(false)}>Use a different number</button>
-        </>)}
-        {msg && <p className="mt-4 text-center text-sm text-emerald-800">{msg}</p>}
+    <div className="min-h-screen grid md:grid-cols-2">
+      <div className="hidden md:flex flex-col justify-center bg-slate-900 text-white p-16">
+        <div className="w-12 h-12 rounded-xl bg-emerald-500 grid place-items-center mb-6"><Ic n="store" c="w-6 h-6" /></div>
+        <h1 className="text-4xl font-bold leading-tight mb-4">Run your kiryana store<br />without the guesswork.</h1>
+        <p className="text-slate-400 max-w-sm">Fast billing, live stock levels and one-tap reordering when shelves run low.</p>
+      </div>
+      <div className="flex items-center justify-center p-6">
+        <div className="w-full max-w-sm">
+          <h2 className="text-2xl font-bold mb-1">Sign in</h2>
+          <p className="text-slate-500 text-sm mb-6">{sent ? "Enter the 6-digit code we sent." : "Use your shop phone number."}</p>
+          {!sent ? <>
+            <label className="text-sm font-medium">Phone number</label>
+            <input className={inp + " mt-1 mb-4 py-3"} type="tel" placeholder="03001234567" value={phone} onChange={e => setPhone(e.target.value)} onKeyDown={e => e.key === "Enter" && send()} />
+            <button className={btn + " w-full py-3"} disabled={busy} onClick={send}>{busy ? "Sending…" : "Send OTP"}</button>
+          </> : <>
+            <input className={inp + " mb-4 py-3 text-center text-xl tracking-[0.5em]"} maxLength={6} placeholder="••••••" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => e.key === "Enter" && verify()} />
+            <button className={btn + " w-full py-3"} disabled={busy} onClick={verify}>{busy ? "Checking…" : "Sign in"}</button>
+            <button className="w-full mt-3 text-sm text-slate-500" onClick={() => setSent(false)}>Use a different number</button>
+          </>}
+          {msg && <p className="mt-4 text-sm text-emerald-700 bg-emerald-50 rounded-lg p-3 text-center">{msg}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Dashboard({ go }) {
+  const [d, setD] = useState(null);
+  useEffect(() => { api("/dashboard").then(setD).catch(() => {}); }, []);
+  if (!d) return <Empty>Loading your numbers…</Empty>;
+  const max = Math.max(1, ...d.top.map(t => t.qty));
+  return (
+    <div className="space-y-5">
+      {d.lowStockCount > 0 && (
+        <div className="flex items-center justify-between gap-3 bg-amber-50 border border-amber-200 rounded-xl px-5 py-4">
+          <div className="flex items-center gap-3 text-amber-800 text-sm"><Ic n="alert" /><span><b>{d.lowStockCount} products</b> are running low. Reorder before you run out.</span></div>
+          <button className="text-sm font-semibold text-amber-900 whitespace-nowrap" onClick={() => go("restock")}>Reorder now</button>
+        </div>
+      )}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <Stat label="Sales today" tone="green" value={rs(d.todaySalesPaisa)} />
+        <Stat label="Profit today" tone="green" value={rs(d.todayProfitPaisa)} />
+        <Stat label="Bills today" value={d.todayCount} />
+        <Stat label="Low stock" tone={d.lowStockCount ? "amber" : "slate"} value={d.lowStockCount} hint="products to reorder" />
+      </div>
+      <div className="grid lg:grid-cols-2 gap-5">
+        <Card title="Best sellers, last 7 days">
+          {d.top.map(t => <div key={t.name} className="mb-3"><div className="flex justify-between text-sm mb-1"><span>{t.name}</span><span className="font-semibold">{t.qty}</span></div><div className="h-2 bg-slate-100 rounded-full"><div className="h-2 bg-emerald-500 rounded-full" style={{ width: (t.qty / max * 100) + "%" }} /></div></div>)}
+          {!d.top.length && <Empty>Sell something and your best sellers show up here.</Empty>}
+        </Card>
+        <Card title="Recent bills">
+          {d.recent.map(r => <div key={r.invoice} className="flex justify-between items-center text-sm py-2 border-b border-slate-100 last:border-0"><div><div className="font-medium">{r.invoice}</div><div className="text-xs text-slate-500 capitalize">{r.method} · {new Date(r.at * 1000).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })}</div></div><b>{rs(r.total)}</b></div>)}
+          {!d.recent.length && <Empty>No bills yet.</Empty>}
+        </Card>
       </div>
     </div>
   );
 }
 
 function Sell({ products, reload, note }) {
-  const [cart, setCart] = useState([]), [q, setQ] = useState(""), [pay, setPay] = useState("cash"), [busy, setBusy] = useState(false);
+  const [cart, setCart] = useState([]), [q, setQ] = useState(""), [pay, setPay] = useState("cash"), [recv, setRecv] = useState(""), [busy, setBusy] = useState(false);
   const list = products.filter(p => (p.name + (p.barcode || "")).toLowerCase().includes(q.toLowerCase()));
-  const total = cart.reduce((s, i) => s + i.sellingPricePaisa * i.qty, 0);
+  const total = cart.reduce((s, i) => s + i.sellingPricePaisa * i.qty, 0), count = cart.reduce((s, i) => s + i.qty, 0);
+  const change = recv ? Math.round(parseFloat(recv) * 100) - total : null;
   function add(p) {
-    const inCart = cart.find(i => i.id === p.id)?.qty || 0;
-    if (inCart + 1 > p.stockQuantity) return note("Only " + p.stockQuantity + " " + p.name + " in stock");
-    setCart(inCart ? cart.map(i => i.id === p.id ? { ...i, qty: i.qty + 1 } : i) : [...cart, { ...p, qty: 1 }]);
+    const n = cart.find(i => i.id === p.id)?.qty || 0;
+    if (n + 1 > p.stockQuantity) return note("Only " + p.stockQuantity + " " + p.name + " in stock");
+    setCart(n ? cart.map(i => i.id === p.id ? { ...i, qty: n + 1 } : i) : [...cart, { ...p, qty: 1 }]);
   }
-  function setQty(id, qty) { setCart(qty <= 0 ? cart.filter(i => i.id !== id) : cart.map(i => i.id === id ? { ...i, qty } : i)); }
-  function scan(e) {
-    if (e.key !== "Enter" || !q) return;
-    const hit = products.find(p => p.barcode === q.trim()) || (list.length === 1 ? list[0] : null);
-    if (hit) { add(hit); setQ(""); }
-  }
+  const setQty = (id, qty) => setCart(qty <= 0 ? cart.filter(i => i.id !== id) : cart.map(i => i.id === id ? { ...i, qty } : i));
+  function scan(e) { if (e.key !== "Enter" || !q) return; const h = products.find(p => p.barcode === q.trim()) || (list.length === 1 ? list[0] : null); if (h) { add(h); setQ(""); } }
   async function checkout() {
     setBusy(true);
-    try {
-      const d = await api("/sales", { method: "POST", body: { paymentMethod: pay, items: cart.map(i => ({ productId: i.id, quantity: i.qty })) } });
-      note("Sale complete: " + d.invoiceNumber + " • " + rs(d.totalPaisa)); setCart([]); reload();
-    } catch (e) { note(e.message); }
+    try { const d = await api("/sales", { method: "POST", body: { paymentMethod: pay, items: cart.map(i => ({ productId: i.id, quantity: i.qty })) } }); note("Sale saved: " + d.invoiceNumber + " · " + rs(d.totalPaisa)); setCart([]); setRecv(""); reload(); }
+    catch (e) { note(e.message); }
     setBusy(false);
   }
+  const pays = [["cash", "Cash"], ["easypaisa", "Easypaisa"], ["jazzcash", "JazzCash"], ["card", "Card"], ["credit", "Udhaar"]];
   return (
-    <div className="grid lg:grid-cols-3 gap-4">
+    <div className="grid lg:grid-cols-3 gap-5">
       <div className="lg:col-span-2">
-        <input autoFocus className={inp + " mb-3"} placeholder="Search product or scan barcode, then press Enter" value={q} onChange={e => setQ(e.target.value)} onKeyDown={scan} />
+        <input autoFocus className={inp + " mb-4 py-3"} placeholder="Search by name or scan barcode, then press Enter" value={q} onChange={e => setQ(e.target.value)} onKeyDown={scan} />
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
           {list.map(p => (
-            <button key={p.id} disabled={p.stockQuantity <= 0} onClick={() => add(p)}
-              className="text-left bg-white rounded-xl p-3 shadow-sm border border-stone-200 hover:border-emerald-600 disabled:opacity-40">
-              <div className="font-semibold leading-tight">{p.name}</div>
-              <div className="text-emerald-800 font-bold mt-1">{rs(p.sellingPricePaisa)}</div>
-              <div className={"text-xs mt-1 " + (p.stockQuantity <= p.minStock ? "text-red-600 font-semibold" : "text-stone-500")}>
-                {p.stockQuantity <= 0 ? "Out of stock" : p.stockQuantity + " " + p.unit + " left"}
-              </div>
+            <button key={p.id} disabled={p.stockQuantity <= 0} onClick={() => add(p)} className="text-left bg-white rounded-xl border border-slate-200 p-4 hover:border-emerald-500 hover:shadow-sm disabled:opacity-40">
+              <div className="font-medium leading-snug">{p.name}</div>
+              <div className="text-emerald-700 font-bold mt-2">{rs(p.sellingPricePaisa)}</div>
+              <div className={"text-xs mt-1 " + (p.stockQuantity <= p.minStock ? "text-red-600 font-medium" : "text-slate-500")}>{p.stockQuantity <= 0 ? "Out of stock" : p.stockQuantity + " " + p.unit + " left"}</div>
             </button>
           ))}
-          {!list.length && <p className="text-stone-500 col-span-full">No products found. Add products in the Inventory tab.</p>}
         </div>
+        {!list.length && <Empty>No products match. Add products from the Inventory page.</Empty>}
       </div>
-      <div className="bg-white rounded-xl shadow-sm border border-stone-200 p-4 h-fit lg:sticky lg:top-4">
-        <h2 className="font-bold mb-3">Current sale</h2>
-        {!cart.length ? <p className="text-sm text-stone-500">Tap a product to add it.</p> : (<>
-          {cart.map(i => (
-            <div key={i.id} className="flex justify-between items-center mb-2">
-              <div><div className="text-sm font-medium">{i.name}</div><div className="text-xs text-stone-500">{rs(i.sellingPricePaisa)} each</div></div>
-              <div className="flex items-center gap-2">
-                <button className="w-7 h-7 bg-stone-200 rounded" onClick={() => setQty(i.id, i.qty - 1)}>−</button>
-                <span className="w-6 text-center">{i.qty}</span>
-                <button className="w-7 h-7 bg-stone-200 rounded" onClick={() => i.qty < i.stockQuantity ? setQty(i.id, i.qty + 1) : note("No more stock")}>+</button>
+      <div id="cart" className="lg:sticky lg:top-24 h-fit">
+        <Card title={"Current bill" + (count ? " (" + count + ")" : "")} action={cart.length ? <button className="text-xs text-slate-500" onClick={() => setCart([])}>Clear</button> : null}>
+          {!cart.length ? <Empty>Tap a product to start a bill.</Empty> : <>
+            {cart.map(i => (
+              <div key={i.id} className="flex justify-between items-center py-2">
+                <div className="min-w-0"><div className="text-sm font-medium truncate">{i.name}</div><div className="text-xs text-slate-500">{rs(i.sellingPricePaisa * i.qty)}</div></div>
+                <div className="flex items-center gap-2">
+                  <button className="w-8 h-8 rounded-lg bg-slate-100" onClick={() => setQty(i.id, i.qty - 1)}>−</button><span className="w-6 text-center text-sm">{i.qty}</span>
+                  <button className="w-8 h-8 rounded-lg bg-slate-100" onClick={() => i.qty < i.stockQuantity ? setQty(i.id, i.qty + 1) : note("No more stock")}>+</button>
+                </div>
               </div>
-            </div>
-          ))}
-          <div className="border-t mt-3 pt-3 flex justify-between font-bold text-lg"><span>Total</span><span>{rs(total)}</span></div>
-          <select className={inp + " mt-3"} value={pay} onChange={e => setPay(e.target.value)}>
-            <option value="cash">Cash</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option><option value="card">Card</option><option value="credit">Credit (udhaar)</option>
-          </select>
-          <button className={btn + " w-full mt-3"} disabled={busy} onClick={checkout}>{busy ? "Saving…" : "Complete sale"}</button>
-        </>)}
+            ))}
+            <div className="border-t border-slate-100 mt-3 pt-3 flex justify-between text-lg font-bold"><span>Total</span><span>{rs(total)}</span></div>
+            <div className="flex flex-wrap gap-2 mt-4">{pays.map(([k, l]) => <button key={k} onClick={() => setPay(k)} className={"px-3 py-1.5 rounded-full text-xs font-semibold border " + (pay === k ? "bg-emerald-600 text-white border-emerald-600" : "border-slate-300 text-slate-600")}>{l}</button>)}</div>
+            {pay === "cash" && <div className="mt-3"><input className={inp} type="number" placeholder="Cash received (Rs)" value={recv} onChange={e => setRecv(e.target.value)} />{change !== null && <p className={"text-sm mt-2 font-medium " + (change < 0 ? "text-red-600" : "text-emerald-700")}>{change < 0 ? "Short by " + rs(-change) : "Change to return: " + rs(change)}</p>}</div>}
+            <button className={btn + " w-full mt-4 py-3 text-base"} disabled={busy} onClick={checkout}>{busy ? "Saving…" : "Complete sale · " + rs(total)}</button>
+          </>}
+        </Card>
       </div>
+      {count > 0 && <a href="#cart" className="lg:hidden fixed bottom-20 right-4 bg-emerald-600 text-white rounded-full px-5 py-3 shadow-lg text-sm font-semibold z-20">View bill · {rs(total)}</a>}
     </div>
   );
 }
 
 function Inventory({ products, reload, note, owner }) {
-  const [f, setF] = useState({ name: "", barcode: "", sell: "", cost: "", stock: "", min: "5" });
+  const blank = { name: "", barcode: "", sell: "", cost: "", stock: "", min: "5" };
+  const [f, setF] = useState(blank), [open, setOpen] = useState(false), [q, setQ] = useState(""), [low, setLow] = useState(false);
+  const list = products.filter(p => p.name.toLowerCase().includes(q.toLowerCase()) && (!low || p.stockQuantity <= p.minStock));
   async function add() {
     if (!f.name || !f.sell) return note("Enter a name and selling price");
-    try {
-      await api("/products", { method: "POST", body: { name: f.name, barcode: f.barcode || null, sellingPricePaisa: Math.round(parseFloat(f.sell) * 100), costPricePaisa: Math.round(parseFloat(f.cost || 0) * 100), stockQuantity: parseInt(f.stock || 0), minStock: parseInt(f.min || 5) } });
-      setF({ name: "", barcode: "", sell: "", cost: "", stock: "", min: "5" }); note("Product added"); reload();
-    } catch (e) { note(e.message); }
+    try { await api("/products", { method: "POST", body: { name: f.name, barcode: f.barcode || null, sellingPricePaisa: Math.round(parseFloat(f.sell) * 100), costPricePaisa: Math.round(parseFloat(f.cost || 0) * 100), stockQuantity: parseInt(f.stock || 0), minStock: parseInt(f.min || 5) } }); setF(blank); setOpen(false); note("Product added"); reload(); }
+    catch (e) { note(e.message); }
   }
   async function upd(id, patch) { try { await api("/products/" + id, { method: "PUT", body: patch }); reload(); } catch (e) { note(e.message); } }
-  async function del(p) { if (confirm("Remove " + p.name + "?")) { try { await api("/products/" + p.id, { method: "DELETE" }); reload(); } catch (e) { note(e.message); } } }
-  const cell = "border border-stone-300 rounded px-2 py-1 w-20 text-right";
+  async function del(p) { if (confirm("Remove " + p.name + "?")) try { await api("/products/" + p.id, { method: "DELETE" }); reload(); } catch (e) { note(e.message); } }
+  const num = (v, fn) => <input className="border border-slate-200 rounded-md px-2 py-1 w-20 text-right text-sm" type="number" defaultValue={v} onBlur={e => fn(e.target.value)} />;
   return (
     <div>
-      {owner && (
-        <div className="bg-white rounded-xl border border-stone-200 p-4 mb-4 grid grid-cols-2 md:grid-cols-7 gap-2">
-          {[["name", "Product name"], ["barcode", "Barcode"], ["sell", "Sell price (Rs)"], ["cost", "Cost price (Rs)"], ["stock", "Stock"], ["min", "Low-stock alert at"]].map(([k, ph]) =>
-            <input key={k} className={inp} placeholder={ph} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} />)}
-          <button className={btn} onClick={add}>Add product</button>
-        </div>
-      )}
-      <div className="bg-white rounded-xl border border-stone-200 overflow-x-auto">
+      <div className="flex flex-wrap gap-3 mb-4">
+        <input className={inp + " max-w-xs"} placeholder="Search products" value={q} onChange={e => setQ(e.target.value)} />
+        <button onClick={() => setLow(!low)} className={"px-4 py-2 rounded-lg text-sm font-semibold border " + (low ? "bg-amber-100 border-amber-300 text-amber-800" : "border-slate-300 bg-white text-slate-600")}>Low stock only</button>
+        {owner && <button className={btn + " ml-auto"} onClick={() => setOpen(true)}><Ic n="plus" c="w-4 h-4" />Add product</button>}
+      </div>
+      <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
         <table className="w-full text-sm">
-          <thead><tr className="text-left text-stone-500 border-b"><th className="p-3">Product</th><th>Cost (Rs)</th><th>Price (Rs)</th><th>Stock</th><th>Alert at</th><th></th></tr></thead>
-          <tbody>
-            {products.map(p => (
-              <tr key={p.id} className={"border-b " + (p.stockQuantity <= p.minStock ? "bg-red-50" : "")}>
-                <td className="p-3 font-medium">{p.name}<div className="text-xs text-stone-400">{p.barcode}</div></td>
-                {owner ? (<>
-                  <td><input className={cell} defaultValue={p.costPricePaisa / 100} onBlur={e => upd(p.id, { costPricePaisa: Math.round(parseFloat(e.target.value || 0) * 100) })} /></td>
-                  <td><input className={cell} defaultValue={p.sellingPricePaisa / 100} onBlur={e => upd(p.id, { sellingPricePaisa: Math.round(parseFloat(e.target.value || 0) * 100) })} /></td>
-                  <td><input className={cell} defaultValue={p.stockQuantity} onBlur={e => upd(p.id, { stockQuantity: parseInt(e.target.value || 0) })} /></td>
-                  <td><input className={cell} defaultValue={p.minStock} onBlur={e => upd(p.id, { minStock: parseInt(e.target.value || 0) })} /></td>
-                  <td><button className="text-red-600 text-xs" onClick={() => del(p)}>Remove</button></td>
-                </>) : (<><td>{(p.costPricePaisa / 100).toFixed(2)}</td><td>{(p.sellingPricePaisa / 100).toFixed(2)}</td><td>{p.stockQuantity}</td><td>{p.minStock}</td><td></td></>)}
-              </tr>
-            ))}
-            {!products.length && <tr><td className="p-4 text-stone-500" colSpan={6}>No products yet.</td></tr>}
+          <thead className="bg-slate-50 text-slate-500 text-left"><tr><th className="px-5 py-3 font-medium">Product</th><th className="font-medium">Cost</th><th className="font-medium">Price</th><th className="font-medium">Stock</th><th className="font-medium">Alert at</th><th></th></tr></thead>
+          <tbody>{list.map(p => (
+            <tr key={p.id} className="border-t border-slate-100">
+              <td className="px-5 py-3"><div className="font-medium">{p.name}</div><div className="text-xs text-slate-400">{p.barcode}</div></td>
+              {owner ? <>
+                <td>{num(p.costPricePaisa / 100, v => upd(p.id, { costPricePaisa: Math.round(parseFloat(v || 0) * 100) }))}</td>
+                <td>{num(p.sellingPricePaisa / 100, v => upd(p.id, { sellingPricePaisa: Math.round(parseFloat(v || 0) * 100) }))}</td>
+                <td><div className="flex items-center gap-2">{num(p.stockQuantity, v => upd(p.id, { stockQuantity: parseInt(v || 0) }))}{p.stockQuantity <= p.minStock && <span className="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full">Low</span>}</div></td>
+                <td>{num(p.minStock, v => upd(p.id, { minStock: parseInt(v || 0) }))}</td>
+                <td className="pr-5 text-right"><button className="text-xs text-red-600" onClick={() => del(p)}>Remove</button></td>
+              </> : <><td>{rs(p.costPricePaisa)}</td><td>{rs(p.sellingPricePaisa)}</td><td>{p.stockQuantity}</td><td>{p.minStock}</td><td></td></>}
+            </tr>))}
           </tbody>
         </table>
+        {!list.length && <Empty>{products.length ? "Nothing matches your filter." : "No products yet. Add your first product."}</Empty>}
       </div>
-      {owner && <p className="text-xs text-stone-500 mt-2">Edit a price or stock number and click outside the box to save.</p>}
+      {owner && <p className="text-xs text-slate-500 mt-3">Change a price or stock number, then click outside the box to save.</p>}
+      {open && (
+        <div className="fixed inset-0 bg-black/40 z-40 grid place-items-center p-4" onClick={() => setOpen(false)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between mb-4"><h3 className="font-semibold text-lg">Add product</h3><button onClick={() => setOpen(false)}><Ic n="x" /></button></div>
+            <div className="grid grid-cols-2 gap-3">
+              {[["name", "Product name", 2], ["barcode", "Barcode (optional)", 2], ["sell", "Selling price (Rs)"], ["cost", "Cost price (Rs)"], ["stock", "Stock in hand"], ["min", "Alert when stock is"]].map(([k, l, s]) =>
+                <div key={k} className={s ? "col-span-2" : ""}><label className="text-xs text-slate-500">{l}</label><input className={inp + " mt-1"} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></div>)}
+            </div>
+            <button className={btn + " w-full mt-5"} onClick={add}>Save product</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -181,106 +252,50 @@ function Restock({ note, owner }) {
   const [d, setD] = useState({ suggestions: [], orders: [] }), [qty, setQty] = useState({});
   const load = () => api("/restock").then(setD).catch(e => note(e.message));
   useEffect(() => { load(); }, []);
-  async function order(s, o) {
-    try { await api("/restock-orders", { method: "POST", body: { productId: s.id, offerId: o.id, quantity: parseInt(qty[s.id] || s.suggestedQty) } }); note("Order sent to " + o.supplier); load(); }
-    catch (e) { note(e.message); }
-  }
-  const color = { pending: "bg-amber-100 text-amber-800", confirmed: "bg-blue-100 text-blue-800", delivered: "bg-emerald-100 text-emerald-800", cancelled: "bg-stone-200 text-stone-600" };
+  async function order(s, o) { try { await api("/restock-orders", { method: "POST", body: { productId: s.id, offerId: o.id, quantity: parseInt(qty[s.id] || s.suggestedQty) } }); note("Order sent to " + o.supplier); load(); } catch (e) { note(e.message); } }
+  const tone = { pending: "bg-amber-100 text-amber-800", confirmed: "bg-blue-100 text-blue-800", delivered: "bg-emerald-100 text-emerald-800", cancelled: "bg-slate-200 text-slate-600" };
   return (
-    <div className="grid lg:grid-cols-2 gap-4">
-      <div>
-        <h2 className="font-bold mb-3">Running low</h2>
+    <div className="grid lg:grid-cols-2 gap-5">
+      <Card title="Running low">
         {d.suggestions.map(s => (
-          <div key={s.id} className="bg-white rounded-xl border border-stone-200 p-4 mb-3">
-            <div className="flex justify-between"><div className="font-semibold">{s.name}</div><div className="text-red-600 text-sm font-semibold">{s.stockQuantity} left</div></div>
-            {s.offers.length ? (<>
-              <div className="flex items-center gap-2 my-2 text-sm">Quantity <input className="border rounded px-2 py-1 w-20" defaultValue={s.suggestedQty} onChange={e => setQty({ ...qty, [s.id]: e.target.value })} /></div>
-              {s.offers.map(o => (
-                <div key={o.id} className="flex justify-between items-center text-sm py-1">
-                  <span>{o.supplier}{o.city ? ", " + o.city : ""} • {rs(o.price)} each</span>
-                  {owner && <button className="text-emerald-800 font-semibold" onClick={() => order(s, o)}>Order</button>}
-                </div>
-              ))}
-            </>) : <p className="text-sm text-stone-500 mt-1">No supplier offer yet. We are working on it.</p>}
+          <div key={s.id} className="border border-slate-200 rounded-xl p-4 mb-3">
+            <div className="flex justify-between"><b>{s.name}</b><span className="text-sm text-red-600 font-semibold">{s.stockQuantity} left</span></div>
+            {s.offers.length ? <>
+              <div className="flex items-center gap-2 text-sm my-3">Order quantity<input className={inp + " w-24"} type="number" defaultValue={s.suggestedQty} onChange={e => setQty({ ...qty, [s.id]: e.target.value })} /></div>
+              {s.offers.map(o => <div key={o.id} className="flex justify-between items-center text-sm py-2 border-t border-slate-100"><span>{o.supplier}{o.city ? ", " + o.city : ""}<br /><b>{rs(o.price)}</b> each</span>{owner && <button className={btn} onClick={() => order(s, o)}>Order</button>}</div>)}
+            </> : <p className="text-sm text-slate-500 mt-2">No supplier price yet. We will add one soon.</p>}
           </div>
         ))}
-        {!d.suggestions.length && <p className="text-stone-500 text-sm">Nothing is running low.</p>}
-      </div>
-      <div>
-        <h2 className="font-bold mb-3">Your orders</h2>
-        {d.orders.map(o => (
-          <div key={o.id} className="bg-white rounded-xl border border-stone-200 p-3 mb-2 flex justify-between items-center text-sm">
-            <div><div className="font-medium">{o.name} × {o.quantity}</div><div className="text-stone-500">{o.supplier} • {rs(o.total)}</div></div>
-            <span className={"px-2 py-1 rounded-full text-xs font-semibold " + color[o.status]}>{o.status}</span>
-          </div>
-        ))}
-        {!d.orders.length && <p className="text-stone-500 text-sm">No orders yet.</p>}
-      </div>
-    </div>
-  );
-}
-
-function Reports() {
-  const [d, setD] = useState(null);
-  useEffect(() => { api("/dashboard").then(setD).catch(() => {}); }, []);
-  if (!d) return <p className="text-stone-500">Loading…</p>;
-  const Stat = ({ l, v }) => <div className="bg-white rounded-xl border border-stone-200 p-4"><div className="text-sm text-stone-500">{l}</div><div className="text-2xl font-bold mt-1">{v}</div></div>;
-  return (
-    <div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-        <Stat l="Sales today" v={rs(d.todaySalesPaisa)} /><Stat l="Profit today" v={rs(d.todayProfitPaisa)} />
-        <Stat l="Bills today" v={d.todayCount} /><Stat l="Items low on stock" v={d.lowStockCount} />
-      </div>
-      <div className="grid md:grid-cols-2 gap-4">
-        <div className="bg-white rounded-xl border border-stone-200 p-4">
-          <h2 className="font-bold mb-2">Best sellers (7 days)</h2>
-          {d.top.map(t => <div key={t.name} className="flex justify-between text-sm py-1"><span>{t.name}</span><span className="font-semibold">{t.qty} sold</span></div>)}
-          {!d.top.length && <p className="text-sm text-stone-500">No sales yet.</p>}
-        </div>
-        <div className="bg-white rounded-xl border border-stone-200 p-4">
-          <h2 className="font-bold mb-2">Recent bills</h2>
-          {d.recent.map(r => <div key={r.invoice} className="flex justify-between text-sm py-1"><span>{r.invoice} <span className="text-stone-400">{r.method}</span></span><span className="font-semibold">{rs(r.total)}</span></div>)}
-          {!d.recent.length && <p className="text-sm text-stone-500">No bills yet.</p>}
-        </div>
-      </div>
+        {!d.suggestions.length && <Empty>All stocked up. Nothing needs reordering.</Empty>}
+      </Card>
+      <Card title="Your orders">
+        {d.orders.map(o => <div key={o.id} className="flex justify-between items-center py-3 border-b border-slate-100 last:border-0 text-sm"><div><div className="font-medium">{o.name} × {o.quantity}</div><div className="text-xs text-slate-500">{o.supplier} · {rs(o.total)}</div></div><span className={"px-2.5 py-1 rounded-full text-xs font-semibold capitalize " + tone[o.status]}>{o.status}</span></div>)}
+        {!d.orders.length && <Empty>No orders yet.</Empty>}
+      </Card>
     </div>
   );
 }
 
 function App() {
-  const [user, setUser] = useState(null), [checking, setChecking] = useState(!!localStorage.getItem(TK));
-  const [tab, setTab] = useState("sell"), [products, setProducts] = useState([]), [msg, setMsg] = useState("");
-  const note = m => { setMsg(m); setTimeout(() => setMsg(""), 4000); };
+  const [user, setUser] = useState(null), [checking, setChecking] = useState(!!localStorage.getItem(TK)), [tab, setTab] = useState("home"), [products, setProducts] = useState([]), [toast, setToast] = useState("");
+  const note = m => { setToast(m); setTimeout(() => setToast(""), 4000); };
   const reload = () => api("/products").then(d => setProducts(d.products)).catch(e => note(e.message));
-  useEffect(() => {
-    if (!checking) return;
-    api("/auth/me").then(d => setUser(d.user)).catch(() => localStorage.removeItem(TK)).finally(() => setChecking(false));
-  }, []);
+  useEffect(() => { if (checking) api("/auth/me").then(d => setUser(d.user)).catch(() => localStorage.removeItem(TK)).finally(() => setChecking(false)); }, []);
   useEffect(() => { if (user?.storeId) reload(); }, [user]);
-  const logout = () => { localStorage.removeItem(TK); setUser(null); };
-  if (checking) return <p className="p-8 text-stone-500">Loading…</p>;
+  if (checking) return <Empty>Loading…</Empty>;
   if (!user) return <Login onDone={setUser} />;
+  const logout = () => { localStorage.removeItem(TK); setUser(null); };
+  const tabs = [["home", "Dashboard", "home"], ["sell", "Sell", "cart"], ["inventory", "Inventory", "box"], ["restock", "Restock", "truck"]];
   const owner = user.role === "store_owner";
-  const tabs = [["sell", "Sell"], ["inventory", "Inventory"], ["restock", "Restock"], ["reports", "Reports"]];
   return (
-    <div className="min-h-screen">
-      <header className="bg-emerald-800 text-white px-4 py-3 flex justify-between items-center">
-        <div><div className="font-bold">Kiryana POS</div><div className="text-xs opacity-80">{user.name || user.phone} • {user.role.replace("_", " ")}</div></div>
-        <button className="bg-emerald-900 rounded-lg px-3 py-1 text-sm" onClick={logout}>Sign out</button>
-      </header>
-      <nav className="bg-white border-b flex overflow-x-auto">
-        {tabs.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={"px-5 py-3 text-sm font-semibold whitespace-nowrap " + (tab === k ? "border-b-2 border-emerald-700 text-emerald-800" : "text-stone-500")}>{l}</button>)}
-      </nav>
-      <main className="p-4 max-w-6xl mx-auto">
-        {msg && <div className="mb-3 p-3 rounded-lg bg-amber-100 text-amber-900 text-sm">{msg}</div>}
-        {!user.storeId ? <p className="bg-white p-6 rounded-xl">Your number is not linked to a shop yet. Ask the Kiryana team to add your store.</p> : <>
-          {tab === "sell" && <Sell products={products} reload={reload} note={note} />}
-          {tab === "inventory" && <Inventory products={products} reload={reload} note={note} owner={owner} />}
-          {tab === "restock" && <Restock note={note} owner={owner} />}
-          {tab === "reports" && <Reports />}
-        </>}
-      </main>
-    </div>
+    <Shell tabs={tabs} tab={tab} setTab={setTab} user={user} logout={logout} toast={toast}>
+      {!user.storeId ? <Card><Empty>Your number is not linked to a shop yet. Ask the Kiryana team to add your store.</Empty></Card> : <>
+        {tab === "home" && <Dashboard go={setTab} />}
+        {tab === "sell" && <Sell products={products} reload={reload} note={note} />}
+        {tab === "inventory" && <Inventory products={products} reload={reload} note={note} owner={owner} />}
+        {tab === "restock" && <Restock note={note} owner={owner} />}
+      </>}
+    </Shell>
   );
 }
 ReactDOM.createRoot(document.getElementById("root")).render(<App />);
