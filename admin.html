@@ -4,18 +4,20 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Kiryana Control Panel</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
 <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
 <script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
+<style>body{font-family:Inter,system-ui,sans-serif}input:focus,select:focus{outline:2px solid #6366f1;outline-offset:-1px}</style>
 </head>
-<body class="bg-slate-100 text-slate-900">
+<body class="bg-slate-50 text-slate-800">
 <div id="root"></div>
 <script type="text/babel">
 const { useState, useEffect } = React;
 const API = "https://sweet-field-386e.amworkmanage.workers.dev";
-const rs = p => "Rs " + ((p || 0) / 100).toLocaleString("en-PK", { maximumFractionDigits: 0 });
 const TK = "admin_token";
+const rs = p => "Rs " + ((p || 0) / 100).toLocaleString("en-PK", { maximumFractionDigits: 0 });
 async function api(path, { method = "GET", body } = {}) {
   const t = localStorage.getItem(TK);
   const r = await fetch(API + path, { method, headers: { "Content-Type": "application/json", ...(t ? { Authorization: "Bearer " + t } : {}) }, body: body ? JSON.stringify(body) : undefined });
@@ -23,120 +25,173 @@ async function api(path, { method = "GET", body } = {}) {
   if (!r.ok) throw new Error(d.error || "Request failed");
   return d;
 }
-const inp = "border border-slate-300 rounded-lg px-3 py-2 w-full focus:outline-none focus:ring-2 focus:ring-indigo-500";
-const btn = "bg-indigo-700 text-white rounded-lg px-4 py-2 font-semibold hover:bg-indigo-800 disabled:opacity-50";
-const Card = ({ title, children }) => <div className="bg-white rounded-xl border border-slate-200 p-4 mb-4">{title && <h2 className="font-bold mb-3">{title}</h2>}{children}</div>;
+const I = {
+  chart: "M3 17l6-6 4 4 8-8M15 7h6v6", store: "M3 9l1-5h16l1 5M3 9v11h18V9M3 9h18M9 20v-6h6v6", fire: "M12 3c1 4 5 5 5 10a5 5 0 01-10 0c0-2 1-3 2-4 0 2 1 3 2 3 0-3-1-5 1-9z",
+  truck: "M1 6h13v10H1zM14 10h4l3 3v3h-7M6 19a2 2 0 100-4 2 2 0 000 4zm11 0a2 2 0 100-4 2 2 0 000 4z", list: "M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01",
+  out: "M9 21H5V3h4M16 17l5-5-5-5M21 12H9", plus: "M12 5v14M5 12h14", x: "M6 6l12 12M18 6L6 18",
+};
+const Ic = ({ n, c = "w-5 h-5" }) => <svg className={c} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" viewBox="0 0 24 24"><path d={I[n]} /></svg>;
+const inp = "border border-slate-300 bg-white rounded-lg px-3 py-2 text-sm w-full";
+const btn = "bg-indigo-600 text-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-indigo-700 disabled:opacity-50 inline-flex items-center justify-center gap-2";
+const Card = ({ title, action, children }) => (
+  <section className="bg-white rounded-xl border border-slate-200 shadow-sm">
+    {title && <div className="flex justify-between items-center px-5 py-4 border-b border-slate-100"><h2 className="font-semibold">{title}</h2>{action}</div>}
+    <div className="p-5">{children}</div>
+  </section>
+);
+const Stat = ({ label, value, hint, tone = "slate" }) => {
+  const t = { slate: "bg-slate-100 text-slate-600", indigo: "bg-indigo-100 text-indigo-700", green: "bg-emerald-100 text-emerald-700", amber: "bg-amber-100 text-amber-700" }[tone];
+  return <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-5"><span className={"text-xs font-semibold px-2 py-1 rounded-full " + t}>{label}</span><div className="text-2xl font-bold mt-3">{value}</div>{hint && <div className="text-xs text-slate-500 mt-1">{hint}</div>}</div>;
+};
+const Empty = ({ children }) => <p className="text-sm text-slate-500 py-6 text-center">{children}</p>;
+const Table = ({ head, children, empty }) => (
+  <div className="overflow-x-auto"><table className="w-full text-sm"><thead className="text-slate-500 text-left bg-slate-50"><tr>{head.map(h => <th key={h} className="px-3 py-2.5 font-medium">{h}</th>)}</tr></thead><tbody>{children}</tbody></table>{empty}</div>
+);
+const td = "px-3 py-3 border-t border-slate-100";
+const tone = { pending: "bg-amber-100 text-amber-800", confirmed: "bg-blue-100 text-blue-800", delivered: "bg-emerald-100 text-emerald-800", cancelled: "bg-slate-200 text-slate-600" };
+const Badge = ({ s }) => <span className={"px-2.5 py-1 rounded-full text-xs font-semibold capitalize " + tone[s]}>{s}</span>;
+
+function Shell({ tabs, tab, setTab, user, logout, children, toast }) {
+  const title = tabs.find(t => t[0] === tab)[1];
+  return (
+    <div className="min-h-screen md:flex">
+      <aside className="hidden md:flex flex-col w-60 bg-slate-900 text-slate-300 fixed inset-y-0 p-4">
+        <div className="flex items-center gap-2 text-white font-bold text-lg px-2 mb-8"><span className="w-8 h-8 rounded-lg bg-indigo-500 grid place-items-center"><Ic n="chart" c="w-4 h-4" /></span>Kiryana Admin</div>
+        {tabs.map(([k, l, i]) => <button key={k} onClick={() => setTab(k)} className={"flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium mb-1 " + (tab === k ? "bg-indigo-500/20 text-indigo-300" : "hover:bg-slate-800")}><Ic n={i} />{l}</button>)}
+        <div className="mt-auto border-t border-slate-800 pt-4 px-2 text-sm"><div className="text-white">{user.phone}</div><div className="text-xs text-slate-500 mb-3">Super admin</div>
+          <button onClick={logout} className="flex items-center gap-2 text-slate-400 hover:text-white"><Ic n="out" c="w-4 h-4" />Sign out</button></div>
+      </aside>
+      <div className="flex-1 md:ml-60 pb-20 md:pb-0 min-w-0">
+        <header className="sticky top-0 z-10 bg-white/90 backdrop-blur border-b border-slate-200 px-5 py-4 flex justify-between items-center">
+          <h1 className="text-xl font-semibold">{title}</h1>
+          <button onClick={logout} className="md:hidden text-slate-500"><Ic n="out" /></button>
+          <span className="hidden md:block text-sm text-slate-500">{new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</span>
+        </header>
+        <main className="p-5 max-w-6xl mx-auto">{children}</main>
+      </div>
+      <nav className="md:hidden fixed bottom-0 inset-x-0 bg-white border-t border-slate-200 flex z-20">
+        {tabs.map(([k, l, i]) => <button key={k} onClick={() => setTab(k)} className={"flex-1 py-2 flex flex-col items-center text-[11px] gap-1 " + (tab === k ? "text-indigo-600 font-semibold" : "text-slate-500")}><Ic n={i} />{l}</button>)}
+      </nav>
+      {toast && <div className="fixed bottom-24 md:bottom-6 right-4 left-4 md:left-auto md:w-96 bg-slate-900 text-white text-sm rounded-xl px-4 py-3 shadow-lg z-30">{toast}</div>}
+    </div>
+  );
+}
 
 function Login({ onDone }) {
   const [phone, setPhone] = useState(""), [code, setCode] = useState(""), [sent, setSent] = useState(false), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
-  async function send() {
-    setBusy(true); setMsg("");
-    try { const d = await api("/auth/send-otp", { method: "POST", body: { phone } }); setSent(true); setMsg(d.devOtp ? "Your OTP is " + d.devOtp : "OTP sent. Check Worker logs."); }
-    catch (e) { setMsg(e.message); }
-    setBusy(false);
-  }
-  async function verify() {
-    setBusy(true); setMsg("");
-    try {
-      const d = await api("/auth/verify-otp", { method: "POST", body: { phone, code } });
-      if (d.user.role !== "super_admin") setMsg("This number is not an admin.");
-      else { localStorage.setItem(TK, d.token); onDone(d.user); }
-    } catch (e) { setMsg(e.message); }
-    setBusy(false);
-  }
+  async function go(fn) { setBusy(true); setMsg(""); try { await fn(); } catch (e) { setMsg(e.message); } setBusy(false); }
+  const send = () => go(async () => { const d = await api("/auth/send-otp", { method: "POST", body: { phone } }); setSent(true); setMsg(d.devOtp ? "Your OTP is " + d.devOtp : "OTP sent. Check Worker logs."); });
+  const verify = () => go(async () => {
+    const d = await api("/auth/verify-otp", { method: "POST", body: { phone, code } });
+    if (d.user.role !== "super_admin") return setMsg("This number does not have admin access.");
+    localStorage.setItem(TK, d.token); onDone(d.user);
+  });
   return (
-    <div className="min-h-screen flex items-center justify-center p-4">
-      <div className="bg-white p-8 rounded-2xl shadow w-full max-w-sm">
-        <h1 className="text-2xl font-bold text-indigo-800 mb-1">Control Panel</h1>
-        <p className="text-slate-500 text-sm mb-6">Kiryana admin sign in</p>
-        {!sent ? (<>
-          <input className={inp + " mb-3"} type="tel" placeholder="Admin phone" value={phone} onChange={e => setPhone(e.target.value)} />
-          <button className={btn + " w-full"} disabled={busy} onClick={send}>{busy ? "Sending…" : "Send OTP"}</button>
-        </>) : (<>
-          <input className={inp + " mb-3 text-center tracking-widest"} maxLength={6} placeholder="OTP" value={code} onChange={e => setCode(e.target.value)} />
-          <button className={btn + " w-full"} disabled={busy} onClick={verify}>{busy ? "Checking…" : "Sign in"}</button>
-        </>)}
-        {msg && <p className="mt-4 text-center text-sm text-indigo-800">{msg}</p>}
+    <div className="min-h-screen grid md:grid-cols-2">
+      <div className="hidden md:flex flex-col justify-center bg-slate-900 text-white p-16">
+        <div className="w-12 h-12 rounded-xl bg-indigo-500 grid place-items-center mb-6"><Ic n="chart" c="w-6 h-6" /></div>
+        <h1 className="text-4xl font-bold leading-tight mb-4">See what every store<br />sells and needs.</h1>
+        <p className="text-slate-400 max-w-sm">Connect demand with suppliers and earn commission on every delivered order.</p>
+      </div>
+      <div className="flex items-center justify-center p-6">
+        <div className="w-full max-w-sm">
+          <h2 className="text-2xl font-bold mb-1">Admin sign in</h2>
+          <p className="text-slate-500 text-sm mb-6">{sent ? "Enter the 6-digit code." : "Use your admin phone number."}</p>
+          {!sent ? <>
+            <input className={inp + " mb-4 py-3"} type="tel" placeholder="Admin phone" value={phone} onChange={e => setPhone(e.target.value)} onKeyDown={e => e.key === "Enter" && send()} />
+            <button className={btn + " w-full py-3"} disabled={busy} onClick={send}>{busy ? "Sending…" : "Send OTP"}</button>
+          </> : <>
+            <input className={inp + " mb-4 py-3 text-center text-xl tracking-[0.5em]"} maxLength={6} placeholder="••••••" value={code} onChange={e => setCode(e.target.value)} onKeyDown={e => e.key === "Enter" && verify()} />
+            <button className={btn + " w-full py-3"} disabled={busy} onClick={verify}>{busy ? "Checking…" : "Sign in"}</button>
+          </>}
+          {msg && <p className="mt-4 text-sm text-indigo-700 bg-indigo-50 rounded-lg p-3 text-center">{msg}</p>}
+        </div>
       </div>
     </div>
   );
 }
 
-function Overview() {
-  const [d, setD] = useState(null);
-  useEffect(() => { api("/admin/overview").then(setD).catch(() => {}); }, []);
-  if (!d) return <p className="text-slate-500">Loading…</p>;
-  const S = ({ l, v, sub }) => <div className="bg-white rounded-xl border border-slate-200 p-4"><div className="text-sm text-slate-500">{l}</div><div className="text-2xl font-bold mt-1">{v}</div>{sub && <div className="text-xs text-slate-400 mt-1">{sub}</div>}</div>;
+function Overview({ go }) {
+  const [d, setD] = useState(null), [dem, setDem] = useState(null), [ord, setOrd] = useState([]);
+  useEffect(() => { api("/admin/overview").then(setD).catch(() => {}); api("/admin/demand").then(setDem).catch(() => {}); api("/admin/orders").then(x => setOrd(x.orders.filter(o => o.status === "pending"))).catch(() => {}); }, []);
+  if (!d) return <Empty>Loading…</Empty>;
+  const max = Math.max(1, ...(dem?.top || []).map(t => t.qty));
   return (
-    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-      <S l="Active stores" v={d.stores} />
-      <S l="Store sales, last 30 days" v={rs(d.sales30Paisa)} sub={d.sales30Count + " bills"} />
-      <S l="Items low on stock" v={d.lowStockItems} sub="across all stores" />
-      <S l="Open restock orders" v={d.openOrders} />
-      <S l="Commission earned" v={rs(d.commissionEarnedPaisa)} sub="from delivered orders" />
-      <S l="Commission in pipeline" v={rs(d.commissionPipelinePaisa)} sub="pending and confirmed orders" />
+    <div className="space-y-5">
+      <div className="grid grid-cols-2 lg:grid-cols-3 gap-4">
+        <Stat label="Commission earned" tone="green" value={rs(d.commissionEarnedPaisa)} hint="from delivered orders" />
+        <Stat label="Commission pipeline" tone="indigo" value={rs(d.commissionPipelinePaisa)} hint="open orders" />
+        <Stat label="Open orders" tone={d.openOrders ? "amber" : "slate"} value={d.openOrders} />
+        <Stat label="Active stores" value={d.stores} />
+        <Stat label="Store sales, 30 days" value={rs(d.sales30Paisa)} hint={d.sales30Count + " bills"} />
+        <Stat label="Low-stock items" tone={d.lowStockItems ? "amber" : "slate"} value={d.lowStockItems} hint="across all stores" />
+      </div>
+      <div className="grid lg:grid-cols-2 gap-5">
+        <Card title="Top selling products" action={<button className="text-sm text-indigo-600 font-medium" onClick={() => go("demand")}>See demand</button>}>
+          {(dem?.top || []).slice(0, 6).map(t => <div key={t.name} className="mb-3"><div className="flex justify-between text-sm mb-1"><span>{t.name}</span><span className="font-semibold">{t.qty}</span></div><div className="h-2 bg-slate-100 rounded-full"><div className="h-2 bg-indigo-500 rounded-full" style={{ width: (t.qty / max * 100) + "%" }} /></div></div>)}
+          {!dem?.top.length && <Empty>Sales data will appear once stores start selling.</Empty>}
+        </Card>
+        <Card title="Orders waiting for you" action={<button className="text-sm text-indigo-600 font-medium" onClick={() => go("orders")}>Manage</button>}>
+          {ord.slice(0, 6).map(o => <div key={o.id} className="flex justify-between text-sm py-2 border-b border-slate-100 last:border-0"><span><b>{o.productName}</b> × {o.quantity}<br /><span className="text-xs text-slate-500">{o.store} · {o.supplier}</span></span><span className="font-semibold">{rs(o.total)}</span></div>)}
+          {!ord.length && <Empty>No pending orders.</Empty>}
+        </Card>
+      </div>
     </div>
   );
 }
 
 function Stores({ note }) {
-  const [stores, setStores] = useState([]), [sel, setSel] = useState(null), [prods, setProds] = useState([]), [f, setF] = useState({ name: "", phone: "", address: "" });
+  const blank = { name: "", phone: "", address: "" };
+  const [stores, setStores] = useState([]), [sel, setSel] = useState(null), [prods, setProds] = useState([]), [f, setF] = useState(blank), [open, setOpen] = useState(false);
   const load = () => api("/admin/stores").then(d => setStores(d.stores)).catch(e => note(e.message));
   useEffect(() => { load(); }, []);
-  async function open(s) { setSel(s); try { setProds((await api("/admin/stores/" + s.id + "/products")).products); } catch (e) { note(e.message); } }
-  async function create() {
-    try { await api("/admin/stores", { method: "POST", body: f }); setF({ name: "", phone: "", address: "" }); note("Store created. The owner can now sign in with that phone."); load(); }
-    catch (e) { note(e.message); }
-  }
+  async function view(s) { setSel(s); try { setProds((await api("/admin/stores/" + s.id + "/products")).products); } catch (e) { note(e.message); } }
+  async function create() { try { await api("/admin/stores", { method: "POST", body: f }); setF(blank); setOpen(false); note("Store created. The owner can now sign in with that phone number."); load(); } catch (e) { note(e.message); } }
   return (
-    <div>
-      <Card title="Add a store">
-        <div className="grid md:grid-cols-4 gap-2">
-          <input className={inp} placeholder="Store name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
-          <input className={inp} placeholder="Owner phone" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} />
-          <input className={inp} placeholder="Address (optional)" value={f.address} onChange={e => setF({ ...f, address: e.target.value })} />
-          <button className={btn} onClick={create}>Create store</button>
-        </div>
-      </Card>
-      <Card title="All stores">
-        <div className="overflow-x-auto"><table className="w-full text-sm">
-          <thead><tr className="text-left text-slate-500 border-b"><th className="py-2">Store</th><th>Phone</th><th>Products</th><th>Low stock</th><th>Sales (30d)</th></tr></thead>
-          <tbody>{stores.map(s => (
-            <tr key={s.id} onClick={() => open(s)} className={"border-b cursor-pointer hover:bg-indigo-50 " + (sel?.id === s.id ? "bg-indigo-50" : "")}>
-              <td className="py-2 font-medium">{s.name}<div className="text-xs text-slate-400">{s.address}</div></td><td>{s.phone}</td><td>{s.products}</td>
-              <td className={s.lowStock ? "text-red-600 font-semibold" : ""}>{s.lowStock}</td><td>{rs(s.sales30)}</td>
+    <div className="space-y-5">
+      <Card title={stores.length + " stores"} action={<button className={btn} onClick={() => setOpen(true)}><Ic n="plus" c="w-4 h-4" />Add store</button>}>
+        <Table head={["Store", "Phone", "Products", "Low stock", "Sales (30d)"]} empty={!stores.length && <Empty>No stores yet. Add your first one.</Empty>}>
+          {stores.map(s => (
+            <tr key={s.id} onClick={() => view(s)} className={"cursor-pointer hover:bg-indigo-50 " + (sel?.id === s.id ? "bg-indigo-50" : "")}>
+              <td className={td}><div className="font-medium">{s.name}</div><div className="text-xs text-slate-400">{s.address}</div></td><td className={td}>{s.phone}</td><td className={td}>{s.products}</td>
+              <td className={td}>{s.lowStock ? <span className="bg-red-100 text-red-700 text-xs font-semibold px-2 py-0.5 rounded-full">{s.lowStock}</span> : 0}</td><td className={td}>{rs(s.sales30)}</td>
             </tr>))}
-            {!stores.length && <tr><td className="py-3 text-slate-500" colSpan={5}>No stores yet.</td></tr>}
-          </tbody></table></div>
+        </Table>
       </Card>
-      {sel && <Card title={sel.name + ": inventory"}>
-        <div className="overflow-x-auto"><table className="w-full text-sm">
-          <thead><tr className="text-left text-slate-500 border-b"><th className="py-2">Product</th><th>Cost</th><th>Price</th><th>Stock</th><th>Alert at</th></tr></thead>
-          <tbody>{prods.map(p => (
-            <tr key={p.id} className={"border-b " + (p.stockQuantity <= p.minStock ? "bg-red-50" : "")}>
-              <td className="py-2">{p.name}</td><td>{rs(p.costPricePaisa)}</td><td>{rs(p.sellingPricePaisa)}</td><td className="font-semibold">{p.stockQuantity}</td><td>{p.minStock}</td>
-            </tr>))}
-            {!prods.length && <tr><td className="py-3 text-slate-500" colSpan={5}>No products yet.</td></tr>}
-          </tbody></table></div>
+      {sel && <Card title={sel.name + " inventory"} action={<button className="text-slate-400" onClick={() => setSel(null)}><Ic n="x" /></button>}>
+        <Table head={["Product", "Cost", "Price", "Stock", "Alert at"]} empty={!prods.length && <Empty>This store has no products yet.</Empty>}>
+          {prods.map(p => <tr key={p.id} className={p.stockQuantity <= p.minStock ? "bg-red-50" : ""}><td className={td + " font-medium"}>{p.name}</td><td className={td}>{rs(p.costPricePaisa)}</td><td className={td}>{rs(p.sellingPricePaisa)}</td><td className={td + " font-semibold"}>{p.stockQuantity}</td><td className={td}>{p.minStock}</td></tr>)}
+        </Table>
       </Card>}
+      {open && (
+        <div className="fixed inset-0 bg-black/40 z-40 grid place-items-center p-4" onClick={() => setOpen(false)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md" onClick={e => e.stopPropagation()}>
+            <div className="flex justify-between mb-4"><h3 className="font-semibold text-lg">Add store</h3><button onClick={() => setOpen(false)}><Ic n="x" /></button></div>
+            {[["name", "Store name"], ["phone", "Owner phone number"], ["address", "Address (optional)"]].map(([k, l]) => <div key={k} className="mb-3"><label className="text-xs text-slate-500">{l}</label><input className={inp + " mt-1"} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} /></div>)}
+            <button className={btn + " w-full mt-2"} onClick={create}>Create store</button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
 
-function Demand() {
+function Demand({ go }) {
   const [d, setD] = useState(null);
   useEffect(() => { api("/admin/demand").then(setD).catch(() => {}); }, []);
-  if (!d) return <p className="text-slate-500">Loading…</p>;
+  if (!d) return <Empty>Loading…</Empty>;
   return (
-    <div className="grid md:grid-cols-2 gap-4">
-      <Card title="Most in demand (30 days, all stores)">
-        {d.top.map(t => <div key={t.name} className="flex justify-between text-sm py-1 border-b"><span>{t.name} <span className="text-slate-400">in {t.stores} stores</span></span><span className="font-semibold">{t.qty} sold</span></div>)}
-        {!d.top.length && <p className="text-sm text-slate-500">No sales data yet.</p>}
+    <div className="grid lg:grid-cols-2 gap-5">
+      <Card title="Most in demand, last 30 days">
+        <Table head={["Product", "Stores", "Units sold"]} empty={!d.top.length && <Empty>No sales data yet.</Empty>}>
+          {d.top.map(t => <tr key={t.name}><td className={td + " font-medium"}>{t.name}</td><td className={td}>{t.stores}</td><td className={td + " font-semibold"}>{t.qty}</td></tr>)}
+        </Table>
       </Card>
-      <Card title="Needs supply now (low stock)">
-        {d.low.map(t => <div key={t.name} className="flex justify-between text-sm py-1 border-b"><span>{t.name} <span className="text-slate-400">low in {t.stores} stores</span></span><span className="font-semibold text-red-600">~{t.needed} units</span></div>)}
-        {!d.low.length && <p className="text-sm text-slate-500">No low-stock products.</p>}
-        <p className="text-xs text-slate-500 mt-3">Contact suppliers for these products, then add their price in the Suppliers tab so stores can order.</p>
+      <Card title="Needs supply now" action={<button className="text-sm text-indigo-600 font-medium" onClick={() => go("suppliers")}>Add supplier price</button>}>
+        <Table head={["Product", "Stores low", "Units needed"]} empty={!d.low.length && <Empty>No low-stock products right now.</Empty>}>
+          {d.low.map(t => <tr key={t.name}><td className={td + " font-medium"}>{t.name}</td><td className={td}>{t.stores}</td><td className={td + " font-semibold text-red-600"}>~{t.needed}</td></tr>)}
+        </Table>
+        <p className="text-xs text-slate-500 mt-3">Call suppliers for these items, then add their price so shops can order.</p>
       </Card>
     </div>
   );
@@ -146,101 +201,84 @@ function Suppliers({ note }) {
   const [d, setD] = useState({ suppliers: [], offers: [] }), [f, setF] = useState({ name: "", phone: "", city: "" }), [o, setO] = useState({ supplierId: "", productName: "", price: "", pct: "3" });
   const load = () => api("/admin/suppliers").then(setD).catch(e => note(e.message));
   useEffect(() => { load(); }, []);
-  async function addS() { try { await api("/admin/suppliers", { method: "POST", body: f }); setF({ name: "", phone: "", city: "" }); load(); } catch (e) { note(e.message); } }
-  async function addO() {
-    try { await api("/admin/suppliers/" + o.supplierId + "/offers", { method: "POST", body: { productName: o.productName, pricePaisa: Math.round(parseFloat(o.price) * 100), commissionPct: parseFloat(o.pct) } }); setO({ ...o, productName: "", price: "" }); note("Offer saved"); load(); }
-    catch (e) { note(e.message); }
-  }
-  const name = id => d.suppliers.find(s => s.id === id)?.name || "";
+  async function addS() { try { await api("/admin/suppliers", { method: "POST", body: f }); setF({ name: "", phone: "", city: "" }); note("Supplier added"); load(); } catch (e) { note(e.message); } }
+  async function addO() { try { await api("/admin/suppliers/" + o.supplierId + "/offers", { method: "POST", body: { productName: o.productName, pricePaisa: Math.round(parseFloat(o.price) * 100), commissionPct: parseFloat(o.pct) } }); setO({ ...o, productName: "", price: "" }); note("Price saved"); load(); } catch (e) { note(e.message); } }
+  const nm = id => d.suppliers.find(s => s.id === id)?.name || "";
+  const L = ({ t, children }) => <div className="mb-3"><label className="text-xs text-slate-500">{t}</label>{children}</div>;
   return (
-    <div className="grid md:grid-cols-2 gap-4">
-      <div>
-        <Card title="Add a supplier">
-          <div className="grid grid-cols-3 gap-2 mb-2">
-            <input className={inp} placeholder="Name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
-            <input className={inp} placeholder="Phone" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} />
-            <input className={inp} placeholder="City" value={f.city} onChange={e => setF({ ...f, city: e.target.value })} />
-          </div>
-          <button className={btn} onClick={addS}>Add supplier</button>
+    <div className="grid lg:grid-cols-3 gap-5">
+      <div className="space-y-5">
+        <Card title="Add supplier">
+          <L t="Name"><input className={inp + " mt-1"} value={f.name} onChange={e => setF({ ...f, name: e.target.value })} /></L>
+          <L t="Phone"><input className={inp + " mt-1"} value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} /></L>
+          <L t="City"><input className={inp + " mt-1"} value={f.city} onChange={e => setF({ ...f, city: e.target.value })} /></L>
+          <button className={btn + " w-full"} onClick={addS}>Save supplier</button>
         </Card>
-        <Card title="Add a supplier price">
-          <select className={inp + " mb-2"} value={o.supplierId} onChange={e => setO({ ...o, supplierId: e.target.value })}>
-            <option value="">Choose supplier</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <div className="grid grid-cols-3 gap-2 mb-2">
-            <input className={inp} placeholder="Product (same name as in shops)" value={o.productName} onChange={e => setO({ ...o, productName: e.target.value })} />
-            <input className={inp} placeholder="Price per unit (Rs)" value={o.price} onChange={e => setO({ ...o, price: e.target.value })} />
-            <input className={inp} placeholder="Commission %" value={o.pct} onChange={e => setO({ ...o, pct: e.target.value })} />
-          </div>
-          <button className={btn} disabled={!o.supplierId} onClick={addO}>Save price</button>
-          <p className="text-xs text-slate-500 mt-2">Shops see this offer when the product name matches (not case sensitive).</p>
+        <Card title="Add supplier price">
+          <L t="Supplier"><select className={inp + " mt-1"} value={o.supplierId} onChange={e => setO({ ...o, supplierId: e.target.value })}><option value="">Choose supplier</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></L>
+          <L t="Product (same name shops use)"><input className={inp + " mt-1"} value={o.productName} onChange={e => setO({ ...o, productName: e.target.value })} /></L>
+          <div className="grid grid-cols-2 gap-3"><L t="Price per unit (Rs)"><input className={inp + " mt-1"} value={o.price} onChange={e => setO({ ...o, price: e.target.value })} /></L><L t="Your commission %"><input className={inp + " mt-1"} value={o.pct} onChange={e => setO({ ...o, pct: e.target.value })} /></L></div>
+          <button className={btn + " w-full"} disabled={!o.supplierId} onClick={addO}>Save price</button>
         </Card>
       </div>
-      <Card title="Supplier prices">
-        {d.offers.map(x => <div key={x.id} className="flex justify-between text-sm py-1 border-b"><span>{x.productName} <span className="text-slate-400">{name(x.supplierId)}</span></span><span>{rs(x.pricePaisa)} • {x.commissionPct}%</span></div>)}
-        {!d.offers.length && <p className="text-sm text-slate-500">No prices yet.</p>}
-      </Card>
+      <div className="lg:col-span-2">
+        <Card title="Supplier prices">
+          <Table head={["Product", "Supplier", "Price", "Commission"]} empty={!d.offers.length && <Empty>No prices yet. Add a supplier, then their prices.</Empty>}>
+            {d.offers.map(x => <tr key={x.id}><td className={td + " font-medium"}>{x.productName}</td><td className={td}>{nm(x.supplierId)}</td><td className={td}>{rs(x.pricePaisa)}</td><td className={td}>{x.commissionPct}%</td></tr>)}
+          </Table>
+        </Card>
+      </div>
     </div>
   );
 }
 
 function Orders({ note }) {
-  const [orders, setOrders] = useState([]);
+  const [orders, setOrders] = useState([]), [flt, setFlt] = useState("open");
   const load = () => api("/admin/orders").then(d => setOrders(d.orders)).catch(e => note(e.message));
   useEffect(() => { load(); }, []);
   async function set(o, status) {
-    if (status === "delivered" && !confirm("Mark delivered? This adds stock to the shop and books your commission.")) return;
+    if (status === "delivered" && !confirm("Mark as delivered? This adds stock to the shop and books your commission.")) return;
+    if (status === "cancelled" && !confirm("Cancel this order?")) return;
     try { await api("/admin/orders/" + o.id, { method: "PUT", body: { status } }); load(); } catch (e) { note(e.message); }
   }
+  const list = orders.filter(o => flt === "all" || (flt === "open" ? ["pending", "confirmed"].includes(o.status) : o.status === flt));
   return (
-    <Card title="Restock orders">
-      <div className="overflow-x-auto"><table className="w-full text-sm">
-        <thead><tr className="text-left text-slate-500 border-b"><th className="py-2">Product</th><th>Store</th><th>Supplier</th><th>Total</th><th>Your commission</th><th>Status</th><th></th></tr></thead>
-        <tbody>{orders.map(o => (
-          <tr key={o.id} className="border-b">
-            <td className="py-2 font-medium">{o.productName} × {o.quantity}</td>
-            <td>{o.store}<div className="text-xs text-slate-400">{o.storePhone}</div></td>
-            <td>{o.supplier}<div className="text-xs text-slate-400">{o.supplierPhone}</div></td>
-            <td>{rs(o.total)}</td><td>{o.status === "delivered" ? rs(o.commission) : "~" + rs(o.total * o.pct / 100)}</td><td>{o.status}</td>
-            <td className="whitespace-nowrap">
-              {o.status === "pending" && <button className="text-indigo-700 font-semibold mr-3" onClick={() => set(o, "confirmed")}>Confirm</button>}
-              {["pending", "confirmed"].includes(o.status) && <><button className="text-emerald-700 font-semibold mr-3" onClick={() => set(o, "delivered")}>Delivered</button><button className="text-red-600" onClick={() => set(o, "cancelled")}>Cancel</button></>}
+    <Card title="Restock orders" action={<div className="flex gap-1">{[["open", "Open"], ["delivered", "Delivered"], ["all", "All"]].map(([k, l]) => <button key={k} onClick={() => setFlt(k)} className={"px-3 py-1 rounded-full text-xs font-semibold " + (flt === k ? "bg-indigo-600 text-white" : "bg-slate-100 text-slate-600")}>{l}</button>)}</div>}>
+      <Table head={["Product", "Store", "Supplier", "Total", "Commission", "Status", ""]} empty={!list.length && <Empty>No orders here.</Empty>}>
+        {list.map(o => (
+          <tr key={o.id}>
+            <td className={td + " font-medium"}>{o.productName} × {o.quantity}</td>
+            <td className={td}>{o.store}<div className="text-xs text-slate-400">{o.storePhone}</div></td>
+            <td className={td}>{o.supplier}<div className="text-xs text-slate-400">{o.supplierPhone}</div></td>
+            <td className={td}>{rs(o.total)}</td>
+            <td className={td}>{o.status === "delivered" ? rs(o.commission) : "~" + rs(o.total * o.pct / 100)}</td>
+            <td className={td}><Badge s={o.status} /></td>
+            <td className={td + " whitespace-nowrap"}>
+              {o.status === "pending" && <button className="text-indigo-600 font-semibold mr-3" onClick={() => set(o, "confirmed")}>Confirm</button>}
+              {["pending", "confirmed"].includes(o.status) && <><button className="text-emerald-600 font-semibold mr-3" onClick={() => set(o, "delivered")}>Delivered</button><button className="text-red-500" onClick={() => set(o, "cancelled")}>Cancel</button></>}
             </td>
           </tr>))}
-          {!orders.length && <tr><td className="py-3 text-slate-500" colSpan={7}>No orders yet.</td></tr>}
-        </tbody></table></div>
+      </Table>
     </Card>
   );
 }
 
 function App() {
-  const [user, setUser] = useState(null), [checking, setChecking] = useState(!!localStorage.getItem(TK)), [tab, setTab] = useState("overview"), [msg, setMsg] = useState("");
-  const note = m => { setMsg(m); setTimeout(() => setMsg(""), 5000); };
-  useEffect(() => {
-    if (!checking) return;
-    api("/auth/me").then(d => d.user.role === "super_admin" ? setUser(d.user) : localStorage.removeItem(TK)).catch(() => localStorage.removeItem(TK)).finally(() => setChecking(false));
-  }, []);
-  if (checking) return <p className="p-8 text-slate-500">Loading…</p>;
+  const [user, setUser] = useState(null), [checking, setChecking] = useState(!!localStorage.getItem(TK)), [tab, setTab] = useState("overview"), [toast, setToast] = useState("");
+  const note = m => { setToast(m); setTimeout(() => setToast(""), 5000); };
+  useEffect(() => { if (checking) api("/auth/me").then(d => d.user.role === "super_admin" ? setUser(d.user) : localStorage.removeItem(TK)).catch(() => localStorage.removeItem(TK)).finally(() => setChecking(false)); }, []);
+  if (checking) return <Empty>Loading…</Empty>;
   if (!user) return <Login onDone={setUser} />;
-  const tabs = [["overview", "Overview"], ["stores", "Stores"], ["demand", "Demand"], ["suppliers", "Suppliers"], ["orders", "Orders"]];
+  const logout = () => { localStorage.removeItem(TK); setUser(null); };
+  const tabs = [["overview", "Overview", "chart"], ["stores", "Stores", "store"], ["demand", "Demand", "fire"], ["suppliers", "Suppliers", "truck"], ["orders", "Orders", "list"]];
   return (
-    <div className="min-h-screen">
-      <header className="bg-indigo-800 text-white px-4 py-3 flex justify-between items-center">
-        <div><div className="font-bold">Kiryana Control Panel</div><div className="text-xs opacity-80">{user.phone}</div></div>
-        <button className="bg-indigo-900 rounded-lg px-3 py-1 text-sm" onClick={() => { localStorage.removeItem(TK); setUser(null); }}>Sign out</button>
-      </header>
-      <nav className="bg-white border-b flex overflow-x-auto">
-        {tabs.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={"px-5 py-3 text-sm font-semibold whitespace-nowrap " + (tab === k ? "border-b-2 border-indigo-700 text-indigo-800" : "text-slate-500")}>{l}</button>)}
-      </nav>
-      <main className="p-4 max-w-6xl mx-auto">
-        {msg && <div className="mb-3 p-3 rounded-lg bg-amber-100 text-amber-900 text-sm">{msg}</div>}
-        {tab === "overview" && <Overview />}
-        {tab === "stores" && <Stores note={note} />}
-        {tab === "demand" && <Demand />}
-        {tab === "suppliers" && <Suppliers note={note} />}
-        {tab === "orders" && <Orders note={note} />}
-      </main>
-    </div>
+    <Shell tabs={tabs} tab={tab} setTab={setTab} user={user} logout={logout} toast={toast}>
+      {tab === "overview" && <Overview go={setTab} />}
+      {tab === "stores" && <Stores note={note} />}
+      {tab === "demand" && <Demand go={setTab} />}
+      {tab === "suppliers" && <Suppliers note={note} />}
+      {tab === "orders" && <Orders note={note} />}
+    </Shell>
   );
 }
 ReactDOM.createRoot(document.getElementById("root")).render(<App />);
