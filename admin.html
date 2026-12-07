@@ -1,371 +1,249 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Super Admin - Kiryana POS</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kiryana Control Panel</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
 </head>
-<body class="bg-gray-100">
-  <div id="root"></div>
+<body class="bg-slate-100 text-slate-900">
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+const API = "https://sweet-field-386e.amworkmanage.workers.dev";
+const rs = p => "Rs " + ((p || 0) / 100).toLocaleString("en-PK", { maximumFractionDigits: 0 });
+const TK = "admin_token";
+async function api(path, { method = "GET", body } = {}) {
+  const t = localStorage.getItem(TK);
+  const r = await fetch(API + path, { method, headers: { "Content-Type": "application/json", ...(t ? { Authorization: "Bearer " + t } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Request failed");
+  return d;
+}
+const inp = "border border-slate-300 rounded-lg px-3 py-2 w-full focus:outline-none focus:ring-2 focus:ring-indigo-500";
+const btn = "bg-indigo-700 text-white rounded-lg px-4 py-2 font-semibold hover:bg-indigo-800 disabled:opacity-50";
+const Card = ({ title, children }) => <div className="bg-white rounded-xl border border-slate-200 p-4 mb-4">{title && <h2 className="font-bold mb-3">{title}</h2>}{children}</div>;
 
-  <script type="text/babel">
-    const { useState, useEffect } = React;
+function Login({ onDone }) {
+  const [phone, setPhone] = useState(""), [code, setCode] = useState(""), [sent, setSent] = useState(false), [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+  async function send() {
+    setBusy(true); setMsg("");
+    try { const d = await api("/auth/send-otp", { method: "POST", body: { phone } }); setSent(true); setMsg(d.devOtp ? "Your OTP is " + d.devOtp : "OTP sent. Check Worker logs."); }
+    catch (e) { setMsg(e.message); }
+    setBusy(false);
+  }
+  async function verify() {
+    setBusy(true); setMsg("");
+    try {
+      const d = await api("/auth/verify-otp", { method: "POST", body: { phone, code } });
+      if (d.user.role !== "super_admin") setMsg("This number is not an admin.");
+      else { localStorage.setItem(TK, d.token); onDone(d.user); }
+    } catch (e) { setMsg(e.message); }
+    setBusy(false);
+  }
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4">
+      <div className="bg-white p-8 rounded-2xl shadow w-full max-w-sm">
+        <h1 className="text-2xl font-bold text-indigo-800 mb-1">Control Panel</h1>
+        <p className="text-slate-500 text-sm mb-6">Kiryana admin sign in</p>
+        {!sent ? (<>
+          <input className={inp + " mb-3"} type="tel" placeholder="Admin phone" value={phone} onChange={e => setPhone(e.target.value)} />
+          <button className={btn + " w-full"} disabled={busy} onClick={send}>{busy ? "Sending…" : "Send OTP"}</button>
+        </>) : (<>
+          <input className={inp + " mb-3 text-center tracking-widest"} maxLength={6} placeholder="OTP" value={code} onChange={e => setCode(e.target.value)} />
+          <button className={btn + " w-full"} disabled={busy} onClick={verify}>{busy ? "Checking…" : "Sign in"}</button>
+        </>)}
+        {msg && <p className="mt-4 text-center text-sm text-indigo-800">{msg}</p>}
+      </div>
+    </div>
+  );
+}
 
-    // ======================
-    // CHANGE THIS URL after you deploy the Worker
-    // ======================
-    const API_URL = "https://sweet-field-386e.amworkmanage.workers.dev";
+function Overview() {
+  const [d, setD] = useState(null);
+  useEffect(() => { api("/admin/overview").then(setD).catch(() => {}); }, []);
+  if (!d) return <p className="text-slate-500">Loading…</p>;
+  const S = ({ l, v, sub }) => <div className="bg-white rounded-xl border border-slate-200 p-4"><div className="text-sm text-slate-500">{l}</div><div className="text-2xl font-bold mt-1">{v}</div>{sub && <div className="text-xs text-slate-400 mt-1">{sub}</div>}</div>;
+  return (
+    <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+      <S l="Active stores" v={d.stores} />
+      <S l="Store sales, last 30 days" v={rs(d.sales30Paisa)} sub={d.sales30Count + " bills"} />
+      <S l="Items low on stock" v={d.lowStockItems} sub="across all stores" />
+      <S l="Open restock orders" v={d.openOrders} />
+      <S l="Commission earned" v={rs(d.commissionEarnedPaisa)} sub="from delivered orders" />
+      <S l="Commission in pipeline" v={rs(d.commissionPipelinePaisa)} sub="pending and confirmed orders" />
+    </div>
+  );
+}
 
-    function App() {
-      const [phone, setPhone] = useState("");
-      const [otp, setOtp] = useState("");
-      const [step, setStep] = useState("login");
-      const [token, setToken] = useState(localStorage.getItem("admin_token") || "");
-      const [user, setUser] = useState(null);
-      const [stores, setStores] = useState([]);
-      const [selectedStore, setSelectedStore] = useState(null);
-      const [products, setProducts] = useState([]);
-      const [message, setMessage] = useState("");
-      const [loading, setLoading] = useState(false);
-
-      // New store form
-      const [newStore, setNewStore] = useState({ name: "", phone: "", address: "" });
-      // New product form
-      const [newProduct, setNewProduct] = useState({
-        name: "", barcode: "", sellingPrice: "", costPrice: "", stock: "0", unit: "pcs"
-      });
-
-      useEffect(() => {
-        if (token) fetchProfile();
-      }, []);
-
-      async function sendOTP() {
-        setLoading(true);
-        setMessage("");
-        try {
-          const res = await fetch(`${API_URL}/auth/send-otp`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ phone })
-          });
-          const data = await res.json();
-          if (res.ok) {
-            setStep("otp");
-            setMessage("OTP sent (check Worker logs in development)");
-          } else {
-            setMessage(data.error || "Failed");
-          }
-        } catch (e) {
-          setMessage("Network error");
-        }
-        setLoading(false);
-      }
-
-      async function verifyOTP() {
-        setLoading(true);
-        try {
-          const res = await fetch(`${API_URL}/auth/verify-otp`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ phone, code: otp })
-          });
-          const data = await res.json();
-          if (res.ok) {
-            if (data.user.role !== "super_admin") {
-              setMessage("Access denied. Only Super Admin allowed.");
-              return;
-            }
-            localStorage.setItem("admin_token", data.token);
-            setToken(data.token);
-            setUser(data.user);
-            setStep("dashboard");
-            loadStores(data.token);
-          } else {
-            setMessage(data.error || "Invalid OTP");
-          }
-        } catch (e) {
-          setMessage("Network error");
-        }
-        setLoading(false);
-      }
-
-      async function fetchProfile() {
-        try {
-          const res = await fetch(`${API_URL}/auth/me`, {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-          if (res.ok) {
-            const data = await res.json();
-            if (data.user.role !== "super_admin") {
-              logout();
-              return;
-            }
-            setUser(data.user);
-            setStep("dashboard");
-            loadStores(token);
-          } else {
-            logout();
-          }
-        } catch (e) {}
-      }
-
-      async function loadStores(tok) {
-        const res = await fetch(`${API_URL}/admin/stores`, {
-          headers: { Authorization: `Bearer ${tok || token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setStores(data.stores || []);
-        }
-      }
-
-      async function createStore() {
-        if (!newStore.name || !newStore.phone) {
-          setMessage("Name and phone required");
-          return;
-        }
-        setLoading(true);
-        try {
-          const res = await fetch(`${API_URL}/admin/stores`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`
-            },
-            body: JSON.stringify(newStore)
-          });
-          const data = await res.json();
-          if (res.ok) {
-            setMessage("Store created successfully");
-            setNewStore({ name: "", phone: "", address: "" });
-            loadStores();
-          } else {
-            setMessage(data.error || "Failed");
-          }
-        } catch (e) {
-          setMessage("Network error");
-        }
-        setLoading(false);
-      }
-
-      async function loadProducts(storeId) {
-        setSelectedStore(storeId);
-        const res = await fetch(`${API_URL}/admin/stores/${storeId}/products`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
-          setProducts(data.products || []);
-        }
-      }
-
-      async function addProduct() {
-        if (!newProduct.name || !newProduct.sellingPrice) {
-          setMessage("Name and selling price required");
-          return;
-        }
-        setLoading(true);
-        try {
-          const res = await fetch(`${API_URL}/admin/stores/${selectedStore}/products`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`
-            },
-            body: JSON.stringify({
-              name: newProduct.name,
-              barcode: newProduct.barcode || null,
-              unit: newProduct.unit,
-              costPricePaisa: Math.round(parseFloat(newProduct.costPrice || 0) * 100),
-              sellingPricePaisa: Math.round(parseFloat(newProduct.sellingPrice) * 100),
-              stockQuantity: parseInt(newProduct.stock || 0)
-            })
-          });
-          const data = await res.json();
-          if (res.ok) {
-            setMessage("Product added");
-            setNewProduct({ name: "", barcode: "", sellingPrice: "", costPrice: "", stock: "0", unit: "pcs" });
-            loadProducts(selectedStore);
-          } else {
-            setMessage(data.error || "Failed");
-          }
-        } catch (e) {
-          setMessage("Network error");
-        }
-        setLoading(false);
-      }
-
-      function logout() {
-        localStorage.removeItem("admin_token");
-        setToken("");
-        setUser(null);
-        setStep("login");
-      }
-
-      // LOGIN
-      if (step === "login" || step === "otp") {
-        return (
-          <div className="min-h-screen flex items-center justify-center p-4">
-            <div className="bg-white p-8 rounded-xl shadow-lg w-full max-w-md">
-              <h1 className="text-2xl font-bold text-center mb-2 text-indigo-700">Super Admin</h1>
-              <p className="text-center text-gray-500 mb-6 text-sm">Kiryana POS Control Panel</p>
-
-              {step === "login" && (
-                <>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={e => setPhone(e.target.value)}
-                    placeholder="Admin phone number"
-                    className="w-full border rounded-lg px-4 py-3 mb-4"
-                  />
-                  <button onClick={sendOTP} disabled={loading}
-                    className="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold">
-                    {loading ? "Sending..." : "Send OTP"}
-                  </button>
-                </>
-              )}
-
-              {step === "otp" && (
-                <>
-                  <input
-                    type="text"
-                    value={otp}
-                    onChange={e => setOtp(e.target.value)}
-                    placeholder="Enter OTP"
-                    className="w-full border rounded-lg px-4 py-3 mb-4 text-center"
-                    maxLength={6}
-                  />
-                  <button onClick={verifyOTP} disabled={loading}
-                    className="w-full bg-indigo-600 text-white py-3 rounded-lg font-semibold">
-                    Verify & Login
-                  </button>
-                </>
-              )}
-              {message && <p className="mt-4 text-center text-sm text-red-600">{message}</p>}
-            </div>
-          </div>
-        );
-      }
-
-      // DASHBOARD
-      return (
-        <div className="min-h-screen">
-          <div className="bg-indigo-700 text-white p-4 flex justify-between items-center">
-            <div>
-              <h1 className="font-bold text-lg">Super Admin Panel</h1>
-              <p className="text-sm opacity-90">{user?.phone}</p>
-            </div>
-            <button onClick={logout} className="bg-indigo-800 px-4 py-2 rounded-lg text-sm">Logout</button>
-          </div>
-
-          <div className="p-6 max-w-6xl mx-auto">
-            {message && <div className="mb-4 p-3 bg-green-100 text-green-800 rounded-lg">{message}</div>}
-
-            {/* Create Store */}
-            <div className="bg-white rounded-xl shadow p-6 mb-6">
-              <h2 className="font-bold text-lg mb-4">Create New Store</h2>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <input
-                  placeholder="Store Name"
-                  value={newStore.name}
-                  onChange={e => setNewStore({...newStore, name: e.target.value})}
-                  className="border rounded-lg px-3 py-2"
-                />
-                <input
-                  placeholder="Owner Phone"
-                  value={newStore.phone}
-                  onChange={e => setNewStore({...newStore, phone: e.target.value})}
-                  className="border rounded-lg px-3 py-2"
-                />
-                <input
-                  placeholder="Address (optional)"
-                  value={newStore.address}
-                  onChange={e => setNewStore({...newStore, address: e.target.value})}
-                  className="border rounded-lg px-3 py-2"
-                />
-              </div>
-              <button onClick={createStore} disabled={loading}
-                className="mt-4 bg-indigo-600 text-white px-6 py-2 rounded-lg">
-                Create Store
-              </button>
-            </div>
-
-            {/* Stores List */}
-            <div className="bg-white rounded-xl shadow p-6 mb-6">
-              <h2 className="font-bold text-lg mb-4">All Stores</h2>
-              <div className="space-y-2">
-                {stores.map(s => (
-                  <div key={s.id}
-                    onClick={() => loadProducts(s.id)}
-                    className={`p-4 border rounded-lg cursor-pointer hover:bg-indigo-50 ${selectedStore === s.id ? "ring-2 ring-indigo-500" : ""}`}>
-                    <div className="font-semibold">{s.name}</div>
-                    <div className="text-sm text-gray-500">{s.phone} • {s.address || "No address"}</div>
-                  </div>
-                ))}
-                {stores.length === 0 && <p className="text-gray-500">No stores yet</p>}
-              </div>
-            </div>
-
-            {/* Products of selected store */}
-            {selectedStore && (
-              <div className="bg-white rounded-xl shadow p-6">
-                <h2 className="font-bold text-lg mb-4">Products</h2>
-
-                {/* Add product form */}
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mb-6 p-4 bg-gray-50 rounded-lg">
-                  <input placeholder="Product name" value={newProduct.name}
-                    onChange={e => setNewProduct({...newProduct, name: e.target.value})}
-                    className="border rounded px-3 py-2" />
-                  <input placeholder="Selling Price (Rs)" value={newProduct.sellingPrice}
-                    onChange={e => setNewProduct({...newProduct, sellingPrice: e.target.value})}
-                    className="border rounded px-3 py-2" />
-                  <input placeholder="Cost Price (Rs)" value={newProduct.costPrice}
-                    onChange={e => setNewProduct({...newProduct, costPrice: e.target.value})}
-                    className="border rounded px-3 py-2" />
-                  <input placeholder="Stock qty" value={newProduct.stock}
-                    onChange={e => setNewProduct({...newProduct, stock: e.target.value})}
-                    className="border rounded px-3 py-2" />
-                  <input placeholder="Barcode (optional)" value={newProduct.barcode}
-                    onChange={e => setNewProduct({...newProduct, barcode: e.target.value})}
-                    className="border rounded px-3 py-2" />
-                  <button onClick={addProduct} className="bg-green-600 text-white rounded-lg">
-                    Add Product
-                  </button>
-                </div>
-
-                <table className="w-full text-sm">
-                  <thead>
-                    <tr className="border-b">
-                      <th className="text-left py-2">Name</th>
-                      <th className="text-right">Cost</th>
-                      <th className="text-right">Selling</th>
-                      <th className="text-right">Stock</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {products.map(p => (
-                      <tr key={p.id} className="border-b">
-                        <td className="py-2">{p.name}</td>
-                        <td className="text-right">Rs {(p.costPricePaisa/100).toFixed(2)}</td>
-                        <td className="text-right font-medium">Rs {(p.sellingPricePaisa/100).toFixed(2)}</td>
-                        <td className="text-right">{p.stockQuantity}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+function Stores({ note }) {
+  const [stores, setStores] = useState([]), [sel, setSel] = useState(null), [prods, setProds] = useState([]), [f, setF] = useState({ name: "", phone: "", address: "" });
+  const load = () => api("/admin/stores").then(d => setStores(d.stores)).catch(e => note(e.message));
+  useEffect(() => { load(); }, []);
+  async function open(s) { setSel(s); try { setProds((await api("/admin/stores/" + s.id + "/products")).products); } catch (e) { note(e.message); } }
+  async function create() {
+    try { await api("/admin/stores", { method: "POST", body: f }); setF({ name: "", phone: "", address: "" }); note("Store created. The owner can now sign in with that phone."); load(); }
+    catch (e) { note(e.message); }
+  }
+  return (
+    <div>
+      <Card title="Add a store">
+        <div className="grid md:grid-cols-4 gap-2">
+          <input className={inp} placeholder="Store name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
+          <input className={inp} placeholder="Owner phone" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} />
+          <input className={inp} placeholder="Address (optional)" value={f.address} onChange={e => setF({ ...f, address: e.target.value })} />
+          <button className={btn} onClick={create}>Create store</button>
         </div>
-      );
-    }
+      </Card>
+      <Card title="All stores">
+        <div className="overflow-x-auto"><table className="w-full text-sm">
+          <thead><tr className="text-left text-slate-500 border-b"><th className="py-2">Store</th><th>Phone</th><th>Products</th><th>Low stock</th><th>Sales (30d)</th></tr></thead>
+          <tbody>{stores.map(s => (
+            <tr key={s.id} onClick={() => open(s)} className={"border-b cursor-pointer hover:bg-indigo-50 " + (sel?.id === s.id ? "bg-indigo-50" : "")}>
+              <td className="py-2 font-medium">{s.name}<div className="text-xs text-slate-400">{s.address}</div></td><td>{s.phone}</td><td>{s.products}</td>
+              <td className={s.lowStock ? "text-red-600 font-semibold" : ""}>{s.lowStock}</td><td>{rs(s.sales30)}</td>
+            </tr>))}
+            {!stores.length && <tr><td className="py-3 text-slate-500" colSpan={5}>No stores yet.</td></tr>}
+          </tbody></table></div>
+      </Card>
+      {sel && <Card title={sel.name + ": inventory"}>
+        <div className="overflow-x-auto"><table className="w-full text-sm">
+          <thead><tr className="text-left text-slate-500 border-b"><th className="py-2">Product</th><th>Cost</th><th>Price</th><th>Stock</th><th>Alert at</th></tr></thead>
+          <tbody>{prods.map(p => (
+            <tr key={p.id} className={"border-b " + (p.stockQuantity <= p.minStock ? "bg-red-50" : "")}>
+              <td className="py-2">{p.name}</td><td>{rs(p.costPricePaisa)}</td><td>{rs(p.sellingPricePaisa)}</td><td className="font-semibold">{p.stockQuantity}</td><td>{p.minStock}</td>
+            </tr>))}
+            {!prods.length && <tr><td className="py-3 text-slate-500" colSpan={5}>No products yet.</td></tr>}
+          </tbody></table></div>
+      </Card>}
+    </div>
+  );
+}
 
-    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
-  </script>
+function Demand() {
+  const [d, setD] = useState(null);
+  useEffect(() => { api("/admin/demand").then(setD).catch(() => {}); }, []);
+  if (!d) return <p className="text-slate-500">Loading…</p>;
+  return (
+    <div className="grid md:grid-cols-2 gap-4">
+      <Card title="Most in demand (30 days, all stores)">
+        {d.top.map(t => <div key={t.name} className="flex justify-between text-sm py-1 border-b"><span>{t.name} <span className="text-slate-400">in {t.stores} stores</span></span><span className="font-semibold">{t.qty} sold</span></div>)}
+        {!d.top.length && <p className="text-sm text-slate-500">No sales data yet.</p>}
+      </Card>
+      <Card title="Needs supply now (low stock)">
+        {d.low.map(t => <div key={t.name} className="flex justify-between text-sm py-1 border-b"><span>{t.name} <span className="text-slate-400">low in {t.stores} stores</span></span><span className="font-semibold text-red-600">~{t.needed} units</span></div>)}
+        {!d.low.length && <p className="text-sm text-slate-500">No low-stock products.</p>}
+        <p className="text-xs text-slate-500 mt-3">Contact suppliers for these products, then add their price in the Suppliers tab so stores can order.</p>
+      </Card>
+    </div>
+  );
+}
+
+function Suppliers({ note }) {
+  const [d, setD] = useState({ suppliers: [], offers: [] }), [f, setF] = useState({ name: "", phone: "", city: "" }), [o, setO] = useState({ supplierId: "", productName: "", price: "", pct: "3" });
+  const load = () => api("/admin/suppliers").then(setD).catch(e => note(e.message));
+  useEffect(() => { load(); }, []);
+  async function addS() { try { await api("/admin/suppliers", { method: "POST", body: f }); setF({ name: "", phone: "", city: "" }); load(); } catch (e) { note(e.message); } }
+  async function addO() {
+    try { await api("/admin/suppliers/" + o.supplierId + "/offers", { method: "POST", body: { productName: o.productName, pricePaisa: Math.round(parseFloat(o.price) * 100), commissionPct: parseFloat(o.pct) } }); setO({ ...o, productName: "", price: "" }); note("Offer saved"); load(); }
+    catch (e) { note(e.message); }
+  }
+  const name = id => d.suppliers.find(s => s.id === id)?.name || "";
+  return (
+    <div className="grid md:grid-cols-2 gap-4">
+      <div>
+        <Card title="Add a supplier">
+          <div className="grid grid-cols-3 gap-2 mb-2">
+            <input className={inp} placeholder="Name" value={f.name} onChange={e => setF({ ...f, name: e.target.value })} />
+            <input className={inp} placeholder="Phone" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} />
+            <input className={inp} placeholder="City" value={f.city} onChange={e => setF({ ...f, city: e.target.value })} />
+          </div>
+          <button className={btn} onClick={addS}>Add supplier</button>
+        </Card>
+        <Card title="Add a supplier price">
+          <select className={inp + " mb-2"} value={o.supplierId} onChange={e => setO({ ...o, supplierId: e.target.value })}>
+            <option value="">Choose supplier</option>{d.suppliers.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <div className="grid grid-cols-3 gap-2 mb-2">
+            <input className={inp} placeholder="Product (same name as in shops)" value={o.productName} onChange={e => setO({ ...o, productName: e.target.value })} />
+            <input className={inp} placeholder="Price per unit (Rs)" value={o.price} onChange={e => setO({ ...o, price: e.target.value })} />
+            <input className={inp} placeholder="Commission %" value={o.pct} onChange={e => setO({ ...o, pct: e.target.value })} />
+          </div>
+          <button className={btn} disabled={!o.supplierId} onClick={addO}>Save price</button>
+          <p className="text-xs text-slate-500 mt-2">Shops see this offer when the product name matches (not case sensitive).</p>
+        </Card>
+      </div>
+      <Card title="Supplier prices">
+        {d.offers.map(x => <div key={x.id} className="flex justify-between text-sm py-1 border-b"><span>{x.productName} <span className="text-slate-400">{name(x.supplierId)}</span></span><span>{rs(x.pricePaisa)} • {x.commissionPct}%</span></div>)}
+        {!d.offers.length && <p className="text-sm text-slate-500">No prices yet.</p>}
+      </Card>
+    </div>
+  );
+}
+
+function Orders({ note }) {
+  const [orders, setOrders] = useState([]);
+  const load = () => api("/admin/orders").then(d => setOrders(d.orders)).catch(e => note(e.message));
+  useEffect(() => { load(); }, []);
+  async function set(o, status) {
+    if (status === "delivered" && !confirm("Mark delivered? This adds stock to the shop and books your commission.")) return;
+    try { await api("/admin/orders/" + o.id, { method: "PUT", body: { status } }); load(); } catch (e) { note(e.message); }
+  }
+  return (
+    <Card title="Restock orders">
+      <div className="overflow-x-auto"><table className="w-full text-sm">
+        <thead><tr className="text-left text-slate-500 border-b"><th className="py-2">Product</th><th>Store</th><th>Supplier</th><th>Total</th><th>Your commission</th><th>Status</th><th></th></tr></thead>
+        <tbody>{orders.map(o => (
+          <tr key={o.id} className="border-b">
+            <td className="py-2 font-medium">{o.productName} × {o.quantity}</td>
+            <td>{o.store}<div className="text-xs text-slate-400">{o.storePhone}</div></td>
+            <td>{o.supplier}<div className="text-xs text-slate-400">{o.supplierPhone}</div></td>
+            <td>{rs(o.total)}</td><td>{o.status === "delivered" ? rs(o.commission) : "~" + rs(o.total * o.pct / 100)}</td><td>{o.status}</td>
+            <td className="whitespace-nowrap">
+              {o.status === "pending" && <button className="text-indigo-700 font-semibold mr-3" onClick={() => set(o, "confirmed")}>Confirm</button>}
+              {["pending", "confirmed"].includes(o.status) && <><button className="text-emerald-700 font-semibold mr-3" onClick={() => set(o, "delivered")}>Delivered</button><button className="text-red-600" onClick={() => set(o, "cancelled")}>Cancel</button></>}
+            </td>
+          </tr>))}
+          {!orders.length && <tr><td className="py-3 text-slate-500" colSpan={7}>No orders yet.</td></tr>}
+        </tbody></table></div>
+    </Card>
+  );
+}
+
+function App() {
+  const [user, setUser] = useState(null), [checking, setChecking] = useState(!!localStorage.getItem(TK)), [tab, setTab] = useState("overview"), [msg, setMsg] = useState("");
+  const note = m => { setMsg(m); setTimeout(() => setMsg(""), 5000); };
+  useEffect(() => {
+    if (!checking) return;
+    api("/auth/me").then(d => d.user.role === "super_admin" ? setUser(d.user) : localStorage.removeItem(TK)).catch(() => localStorage.removeItem(TK)).finally(() => setChecking(false));
+  }, []);
+  if (checking) return <p className="p-8 text-slate-500">Loading…</p>;
+  if (!user) return <Login onDone={setUser} />;
+  const tabs = [["overview", "Overview"], ["stores", "Stores"], ["demand", "Demand"], ["suppliers", "Suppliers"], ["orders", "Orders"]];
+  return (
+    <div className="min-h-screen">
+      <header className="bg-indigo-800 text-white px-4 py-3 flex justify-between items-center">
+        <div><div className="font-bold">Kiryana Control Panel</div><div className="text-xs opacity-80">{user.phone}</div></div>
+        <button className="bg-indigo-900 rounded-lg px-3 py-1 text-sm" onClick={() => { localStorage.removeItem(TK); setUser(null); }}>Sign out</button>
+      </header>
+      <nav className="bg-white border-b flex overflow-x-auto">
+        {tabs.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={"px-5 py-3 text-sm font-semibold whitespace-nowrap " + (tab === k ? "border-b-2 border-indigo-700 text-indigo-800" : "text-slate-500")}>{l}</button>)}
+      </nav>
+      <main className="p-4 max-w-6xl mx-auto">
+        {msg && <div className="mb-3 p-3 rounded-lg bg-amber-100 text-amber-900 text-sm">{msg}</div>}
+        {tab === "overview" && <Overview />}
+        {tab === "stores" && <Stores note={note} />}
+        {tab === "demand" && <Demand />}
+        {tab === "suppliers" && <Suppliers note={note} />}
+        {tab === "orders" && <Orders note={note} />}
+      </main>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
 </body>
 </html>
