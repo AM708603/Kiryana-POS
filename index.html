@@ -1,332 +1,289 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Kiryana POS</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
-  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
-  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Kiryana POS</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/react@18.3.1/umd/react.production.min.js"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script src="https://unpkg.com/@babel/standalone@7.24.7/babel.min.js"></script>
 </head>
-<body class="bg-gray-100">
-  <div id="root"></div>
+<body class="bg-stone-100 text-stone-900">
+<div id="root"></div>
+<script type="text/babel">
+const { useState, useEffect } = React;
+const API = "https://sweet-field-386e.amworkmanage.workers.dev";
+const rs = p => "Rs " + ((p || 0) / 100).toLocaleString("en-PK", { maximumFractionDigits: 2 });
+const TK = "pos_token";
 
-  <script type="text/babel">
-    const { useState, useEffect } = React;
+async function api(path, { method = "GET", body } = {}) {
+  const t = localStorage.getItem(TK);
+  const r = await fetch(API + path, {
+    method,
+    headers: { "Content-Type": "application/json", ...(t ? { Authorization: "Bearer " + t } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || "Request failed"); e.status = r.status; throw e; }
+  return d;
+}
 
-    // ======================
-    // CHANGE THIS URL after you deploy the Worker
-    // ======================
-    const API_URL = "https://sweet-field-386e.amworkmanage.workers.dev";
+const inp = "border border-stone-300 rounded-lg px-3 py-2 w-full focus:outline-none focus:ring-2 focus:ring-emerald-600";
+const btn = "bg-emerald-700 text-white rounded-lg px-4 py-2 font-semibold hover:bg-emerald-800 disabled:opacity-50";
 
-    function App() {
-      const [phone, setPhone] = useState("");
-      const [otp, setOtp] = useState("");
-      const [step, setStep] = useState("login"); // login | otp | dashboard
-      const [token, setToken] = useState(localStorage.getItem("pos_token") || "");
-      const [user, setUser] = useState(null);
-      const [products, setProducts] = useState([]);
-      const [cart, setCart] = useState([]);
-      const [message, setMessage] = useState("");
-      const [loading, setLoading] = useState(false);
+function Login({ onDone }) {
+  const [phone, setPhone] = useState(""), [code, setCode] = useState(""), [sent, setSent] = useState(false);
+  const [msg, setMsg] = useState(""), [busy, setBusy] = useState(false);
+  async function send() {
+    setBusy(true); setMsg("");
+    try { const d = await api("/auth/send-otp", { method: "POST", body: { phone } }); setSent(true); setMsg(d.devOtp ? "Your OTP is " + d.devOtp : "OTP sent to " + phone); }
+    catch (e) { setMsg(e.message); }
+    setBusy(false);
+  }
+  async function verify() {
+    setBusy(true); setMsg("");
+    try { const d = await api("/auth/verify-otp", { method: "POST", body: { phone, code } }); localStorage.setItem(TK, d.token); onDone(d.user); }
+    catch (e) { setMsg(e.message); }
+    setBusy(false);
+  }
+  return (
+    <div className="min-h-screen flex items-center justify-center p-4">
+      <div className="bg-white p-8 rounded-2xl shadow w-full max-w-sm">
+        <h1 className="text-2xl font-bold text-emerald-800 mb-1">Kiryana POS</h1>
+        <p className="text-stone-500 text-sm mb-6">Sign in with your shop phone number</p>
+        {!sent ? (<>
+          <input className={inp + " mb-3"} type="tel" placeholder="03001234567" value={phone} onChange={e => setPhone(e.target.value)} />
+          <button className={btn + " w-full"} disabled={busy} onClick={send}>{busy ? "Sending…" : "Send OTP"}</button>
+        </>) : (<>
+          <input className={inp + " mb-3 text-center tracking-widest text-lg"} maxLength={6} placeholder="6-digit OTP" value={code} onChange={e => setCode(e.target.value)} />
+          <button className={btn + " w-full"} disabled={busy} onClick={verify}>{busy ? "Checking…" : "Sign in"}</button>
+          <button className="w-full mt-3 text-sm text-stone-500" onClick={() => setSent(false)}>Use a different number</button>
+        </>)}
+        {msg && <p className="mt-4 text-center text-sm text-emerald-800">{msg}</p>}
+      </div>
+    </div>
+  );
+}
 
-      // Check if already logged in
-      useEffect(() => {
-        if (token) {
-          fetchProfile();
-        }
-      }, []);
-
-      async function sendOTP() {
-        if (!phone || phone.length < 10) {
-          setMessage("Enter valid phone number (e.g. 03001234567)");
-          return;
-        }
-        setLoading(true);
-        setMessage("");
-        try {
-          const res = await fetch(`${API_URL}/auth/send-otp`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ phone })
-          });
-          const data = await res.json();
-          if (res.ok) {
-            setStep("otp");
-            setMessage("OTP sent! (In development the OTP is shown in Worker logs)");
-          } else {
-            setMessage(data.error || "Failed to send OTP");
-          }
-        } catch (err) {
-          setMessage("Network error. Is the Worker running?");
-        }
-        setLoading(false);
-      }
-
-      async function verifyOTP() {
-        setLoading(true);
-        setMessage("");
-        try {
-          const res = await fetch(`${API_URL}/auth/verify-otp`, {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ phone, code: otp })
-          });
-          const data = await res.json();
-          if (res.ok) {
-            localStorage.setItem("pos_token", data.token);
-            setToken(data.token);
-            setUser(data.user);
-            setStep("dashboard");
-            loadProducts(data.token);
-          } else {
-            setMessage(data.error || "Invalid OTP");
-          }
-        } catch (err) {
-          setMessage("Network error");
-        }
-        setLoading(false);
-      }
-
-      async function fetchProfile() {
-        try {
-          const res = await fetch(`${API_URL}/auth/me`, {
-            headers: { Authorization: `Bearer ${token}` }
-          });
-          if (res.ok) {
-            const data = await res.json();
-            setUser(data.user);
-            setStep("dashboard");
-            loadProducts(token);
-          } else {
-            localStorage.removeItem("pos_token");
-            setToken("");
-          }
-        } catch (e) {}
-      }
-
-      async function loadProducts(tok) {
-        try {
-          const res = await fetch(`${API_URL}/products`, {
-            headers: { Authorization: `Bearer ${tok || token}` }
-          });
-          if (res.ok) {
-            const data = await res.json();
-            setProducts(data.products || []);
-          }
-        } catch (e) {}
-      }
-
-      function addToCart(product) {
-        const existing = cart.find(i => i.id === product.id);
-        if (existing) {
-          setCart(cart.map(i => i.id === product.id ? { ...i, qty: i.qty + 1 } : i));
-        } else {
-          setCart([...cart, { ...product, qty: 1 }]);
-        }
-      }
-
-      function updateQty(id, qty) {
-        if (qty <= 0) {
-          setCart(cart.filter(i => i.id !== id));
-        } else {
-          setCart(cart.map(i => i.id === id ? { ...i, qty } : i));
-        }
-      }
-
-      const totalPaisa = cart.reduce((sum, i) => sum + (i.sellingPricePaisa * i.qty), 0);
-
-      async function checkout() {
-        if (cart.length === 0) return;
-        setLoading(true);
-        setMessage("");
-        try {
-          const res = await fetch(`${API_URL}/sales`, {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              Authorization: `Bearer ${token}`
-            },
-            body: JSON.stringify({
-              items: cart.map(i => ({
-                productId: i.id,
-                quantity: i.qty,
-                pricePaisa: i.sellingPricePaisa
-              }))
-            })
-          });
-          const data = await res.json();
-          if (res.ok) {
-            setMessage(`Sale successful! Invoice: ${data.invoiceNumber}`);
-            setCart([]);
-            loadProducts();
-          } else {
-            setMessage(data.error || "Checkout failed");
-          }
-        } catch (err) {
-          setMessage("Network error during checkout");
-        }
-        setLoading(false);
-      }
-
-      function logout() {
-        localStorage.removeItem("pos_token");
-        setToken("");
-        setUser(null);
-        setStep("login");
-        setCart([]);
-      }
-
-      // ========== LOGIN SCREEN ==========
-      if (step === "login" || step === "otp") {
-        return (
-          <div className="min-h-screen flex items-center justify-center p-4">
-            <div className="bg-white p-8 rounded-xl shadow-lg w-full max-w-md">
-              <h1 className="text-2xl font-bold text-center mb-6 text-green-700">Kiryana POS</h1>
-              
-              {step === "login" && (
-                <>
-                  <label className="block text-sm font-medium mb-1">Phone Number</label>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={e => setPhone(e.target.value)}
-                    placeholder="03001234567"
-                    className="w-full border rounded-lg px-4 py-3 mb-4 text-lg"
-                  />
-                  <button
-                    onClick={sendOTP}
-                    disabled={loading}
-                    className="w-full bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 disabled:opacity-50"
-                  >
-                    {loading ? "Sending..." : "Send OTP"}
-                  </button>
-                </>
-              )}
-
-              {step === "otp" && (
-                <>
-                  <p className="text-center text-gray-600 mb-4">OTP sent to {phone}</p>
-                  <input
-                    type="text"
-                    value={otp}
-                    onChange={e => setOtp(e.target.value)}
-                    placeholder="Enter 6-digit OTP"
-                    className="w-full border rounded-lg px-4 py-3 mb-4 text-lg text-center tracking-widest"
-                    maxLength={6}
-                  />
-                  <button
-                    onClick={verifyOTP}
-                    disabled={loading}
-                    className="w-full bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 disabled:opacity-50"
-                  >
-                    {loading ? "Verifying..." : "Verify OTP"}
-                  </button>
-                  <button onClick={() => setStep("login")} className="w-full mt-3 text-sm text-gray-500">
-                    Change number
-                  </button>
-                </>
-              )}
-
-              {message && <p className="mt-4 text-center text-sm text-red-600">{message}</p>}
-            </div>
-          </div>
-        );
-      }
-
-      // ========== DASHBOARD ==========
-      return (
-        <div className="min-h-screen bg-gray-100">
-          {/* Header */}
-          <div className="bg-green-700 text-white p-4 flex justify-between items-center">
-            <div>
-              <h1 className="font-bold text-lg">Kiryana POS</h1>
-              <p className="text-sm opacity-90">{user?.name || user?.phone} • {user?.role}</p>
-            </div>
-            <button onClick={logout} className="bg-green-800 px-4 py-2 rounded-lg text-sm">
-              Logout
+function Sell({ products, reload, note }) {
+  const [cart, setCart] = useState([]), [q, setQ] = useState(""), [pay, setPay] = useState("cash"), [busy, setBusy] = useState(false);
+  const list = products.filter(p => (p.name + (p.barcode || "")).toLowerCase().includes(q.toLowerCase()));
+  const total = cart.reduce((s, i) => s + i.sellingPricePaisa * i.qty, 0);
+  function add(p) {
+    const inCart = cart.find(i => i.id === p.id)?.qty || 0;
+    if (inCart + 1 > p.stockQuantity) return note("Only " + p.stockQuantity + " " + p.name + " in stock");
+    setCart(inCart ? cart.map(i => i.id === p.id ? { ...i, qty: i.qty + 1 } : i) : [...cart, { ...p, qty: 1 }]);
+  }
+  function setQty(id, qty) { setCart(qty <= 0 ? cart.filter(i => i.id !== id) : cart.map(i => i.id === id ? { ...i, qty } : i)); }
+  function scan(e) {
+    if (e.key !== "Enter" || !q) return;
+    const hit = products.find(p => p.barcode === q.trim()) || (list.length === 1 ? list[0] : null);
+    if (hit) { add(hit); setQ(""); }
+  }
+  async function checkout() {
+    setBusy(true);
+    try {
+      const d = await api("/sales", { method: "POST", body: { paymentMethod: pay, items: cart.map(i => ({ productId: i.id, quantity: i.qty })) } });
+      note("Sale complete: " + d.invoiceNumber + " • " + rs(d.totalPaisa)); setCart([]); reload();
+    } catch (e) { note(e.message); }
+    setBusy(false);
+  }
+  return (
+    <div className="grid lg:grid-cols-3 gap-4">
+      <div className="lg:col-span-2">
+        <input autoFocus className={inp + " mb-3"} placeholder="Search product or scan barcode, then press Enter" value={q} onChange={e => setQ(e.target.value)} onKeyDown={scan} />
+        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+          {list.map(p => (
+            <button key={p.id} disabled={p.stockQuantity <= 0} onClick={() => add(p)}
+              className="text-left bg-white rounded-xl p-3 shadow-sm border border-stone-200 hover:border-emerald-600 disabled:opacity-40">
+              <div className="font-semibold leading-tight">{p.name}</div>
+              <div className="text-emerald-800 font-bold mt-1">{rs(p.sellingPricePaisa)}</div>
+              <div className={"text-xs mt-1 " + (p.stockQuantity <= p.minStock ? "text-red-600 font-semibold" : "text-stone-500")}>
+                {p.stockQuantity <= 0 ? "Out of stock" : p.stockQuantity + " " + p.unit + " left"}
+              </div>
             </button>
-          </div>
-
-          <div className="p-4 grid grid-cols-1 lg:grid-cols-3 gap-4">
-            {/* Products */}
-            <div className="lg:col-span-2">
-              <h2 className="font-bold text-lg mb-3">Products</h2>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                {products.map(p => (
-                  <div
-                    key={p.id}
-                    onClick={() => addToCart(p)}
-                    className="bg-white p-4 rounded-xl shadow cursor-pointer hover:ring-2 hover:ring-green-500"
-                  >
-                    <div className="font-semibold">{p.name}</div>
-                    <div className="text-green-700 font-bold mt-1">
-                      Rs {(p.sellingPricePaisa / 100).toFixed(2)}
-                    </div>
-                    <div className="text-xs text-gray-500 mt-1">
-                      Stock: {p.stockQuantity}
-                    </div>
-                  </div>
-                ))}
-                {products.length === 0 && (
-                  <p className="text-gray-500 col-span-full">No products yet. Ask admin to add products.</p>
-                )}
+          ))}
+          {!list.length && <p className="text-stone-500 col-span-full">No products found. Add products in the Inventory tab.</p>}
+        </div>
+      </div>
+      <div className="bg-white rounded-xl shadow-sm border border-stone-200 p-4 h-fit lg:sticky lg:top-4">
+        <h2 className="font-bold mb-3">Current sale</h2>
+        {!cart.length ? <p className="text-sm text-stone-500">Tap a product to add it.</p> : (<>
+          {cart.map(i => (
+            <div key={i.id} className="flex justify-between items-center mb-2">
+              <div><div className="text-sm font-medium">{i.name}</div><div className="text-xs text-stone-500">{rs(i.sellingPricePaisa)} each</div></div>
+              <div className="flex items-center gap-2">
+                <button className="w-7 h-7 bg-stone-200 rounded" onClick={() => setQty(i.id, i.qty - 1)}>−</button>
+                <span className="w-6 text-center">{i.qty}</span>
+                <button className="w-7 h-7 bg-stone-200 rounded" onClick={() => i.qty < i.stockQuantity ? setQty(i.id, i.qty + 1) : note("No more stock")}>+</button>
               </div>
             </div>
+          ))}
+          <div className="border-t mt-3 pt-3 flex justify-between font-bold text-lg"><span>Total</span><span>{rs(total)}</span></div>
+          <select className={inp + " mt-3"} value={pay} onChange={e => setPay(e.target.value)}>
+            <option value="cash">Cash</option><option value="easypaisa">Easypaisa</option><option value="jazzcash">JazzCash</option><option value="card">Card</option><option value="credit">Credit (udhaar)</option>
+          </select>
+          <button className={btn + " w-full mt-3"} disabled={busy} onClick={checkout}>{busy ? "Saving…" : "Complete sale"}</button>
+        </>)}
+      </div>
+    </div>
+  );
+}
 
-            {/* Cart */}
-            <div className="bg-white rounded-xl shadow p-4 h-fit sticky top-4">
-              <h2 className="font-bold text-lg mb-3">Cart</h2>
-              {cart.length === 0 ? (
-                <p className="text-gray-500 text-sm">Cart is empty</p>
-              ) : (
-                <div className="space-y-3">
-                  {cart.map(item => (
-                    <div key={item.id} className="flex justify-between items-center">
-                      <div>
-                        <div className="font-medium text-sm">{item.name}</div>
-                        <div className="text-xs text-gray-500">
-                          Rs {(item.sellingPricePaisa / 100).toFixed(2)} × {item.qty}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <button
-                          onClick={() => updateQty(item.id, item.qty - 1)}
-                          className="w-7 h-7 bg-gray-200 rounded"
-                        >−</button>
-                        <span className="w-6 text-center">{item.qty}</span>
-                        <button
-                          onClick={() => updateQty(item.id, item.qty + 1)}
-                          className="w-7 h-7 bg-gray-200 rounded"
-                        >+</button>
-                      </div>
-                    </div>
-                  ))}
-
-                  <div className="border-t pt-3 mt-3">
-                    <div className="flex justify-between font-bold text-lg">
-                      <span>Total</span>
-                      <span>Rs {(totalPaisa / 100).toFixed(2)}</span>
-                    </div>
-                    <button
-                      onClick={checkout}
-                      disabled={loading}
-                      className="w-full mt-3 bg-green-600 text-white py-3 rounded-lg font-semibold hover:bg-green-700 disabled:opacity-50"
-                    >
-                      {loading ? "Processing..." : "Complete Sale"}
-                    </button>
-                  </div>
-                </div>
-              )}
-              {message && <p className="mt-3 text-sm text-center text-green-700">{message}</p>}
-            </div>
-          </div>
+function Inventory({ products, reload, note, owner }) {
+  const [f, setF] = useState({ name: "", barcode: "", sell: "", cost: "", stock: "", min: "5" });
+  async function add() {
+    if (!f.name || !f.sell) return note("Enter a name and selling price");
+    try {
+      await api("/products", { method: "POST", body: { name: f.name, barcode: f.barcode || null, sellingPricePaisa: Math.round(parseFloat(f.sell) * 100), costPricePaisa: Math.round(parseFloat(f.cost || 0) * 100), stockQuantity: parseInt(f.stock || 0), minStock: parseInt(f.min || 5) } });
+      setF({ name: "", barcode: "", sell: "", cost: "", stock: "", min: "5" }); note("Product added"); reload();
+    } catch (e) { note(e.message); }
+  }
+  async function upd(id, patch) { try { await api("/products/" + id, { method: "PUT", body: patch }); reload(); } catch (e) { note(e.message); } }
+  async function del(p) { if (confirm("Remove " + p.name + "?")) { try { await api("/products/" + p.id, { method: "DELETE" }); reload(); } catch (e) { note(e.message); } } }
+  const cell = "border border-stone-300 rounded px-2 py-1 w-20 text-right";
+  return (
+    <div>
+      {owner && (
+        <div className="bg-white rounded-xl border border-stone-200 p-4 mb-4 grid grid-cols-2 md:grid-cols-7 gap-2">
+          {[["name", "Product name"], ["barcode", "Barcode"], ["sell", "Sell price (Rs)"], ["cost", "Cost price (Rs)"], ["stock", "Stock"], ["min", "Low-stock alert at"]].map(([k, ph]) =>
+            <input key={k} className={inp} placeholder={ph} value={f[k]} onChange={e => setF({ ...f, [k]: e.target.value })} />)}
+          <button className={btn} onClick={add}>Add product</button>
         </div>
-      );
-    }
+      )}
+      <div className="bg-white rounded-xl border border-stone-200 overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead><tr className="text-left text-stone-500 border-b"><th className="p-3">Product</th><th>Cost (Rs)</th><th>Price (Rs)</th><th>Stock</th><th>Alert at</th><th></th></tr></thead>
+          <tbody>
+            {products.map(p => (
+              <tr key={p.id} className={"border-b " + (p.stockQuantity <= p.minStock ? "bg-red-50" : "")}>
+                <td className="p-3 font-medium">{p.name}<div className="text-xs text-stone-400">{p.barcode}</div></td>
+                {owner ? (<>
+                  <td><input className={cell} defaultValue={p.costPricePaisa / 100} onBlur={e => upd(p.id, { costPricePaisa: Math.round(parseFloat(e.target.value || 0) * 100) })} /></td>
+                  <td><input className={cell} defaultValue={p.sellingPricePaisa / 100} onBlur={e => upd(p.id, { sellingPricePaisa: Math.round(parseFloat(e.target.value || 0) * 100) })} /></td>
+                  <td><input className={cell} defaultValue={p.stockQuantity} onBlur={e => upd(p.id, { stockQuantity: parseInt(e.target.value || 0) })} /></td>
+                  <td><input className={cell} defaultValue={p.minStock} onBlur={e => upd(p.id, { minStock: parseInt(e.target.value || 0) })} /></td>
+                  <td><button className="text-red-600 text-xs" onClick={() => del(p)}>Remove</button></td>
+                </>) : (<><td>{(p.costPricePaisa / 100).toFixed(2)}</td><td>{(p.sellingPricePaisa / 100).toFixed(2)}</td><td>{p.stockQuantity}</td><td>{p.minStock}</td><td></td></>)}
+              </tr>
+            ))}
+            {!products.length && <tr><td className="p-4 text-stone-500" colSpan={6}>No products yet.</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      {owner && <p className="text-xs text-stone-500 mt-2">Edit a price or stock number and click outside the box to save.</p>}
+    </div>
+  );
+}
 
-    ReactDOM.createRoot(document.getElementById("root")).render(<App />);
-  </script>
+function Restock({ note, owner }) {
+  const [d, setD] = useState({ suggestions: [], orders: [] }), [qty, setQty] = useState({});
+  const load = () => api("/restock").then(setD).catch(e => note(e.message));
+  useEffect(() => { load(); }, []);
+  async function order(s, o) {
+    try { await api("/restock-orders", { method: "POST", body: { productId: s.id, offerId: o.id, quantity: parseInt(qty[s.id] || s.suggestedQty) } }); note("Order sent to " + o.supplier); load(); }
+    catch (e) { note(e.message); }
+  }
+  const color = { pending: "bg-amber-100 text-amber-800", confirmed: "bg-blue-100 text-blue-800", delivered: "bg-emerald-100 text-emerald-800", cancelled: "bg-stone-200 text-stone-600" };
+  return (
+    <div className="grid lg:grid-cols-2 gap-4">
+      <div>
+        <h2 className="font-bold mb-3">Running low</h2>
+        {d.suggestions.map(s => (
+          <div key={s.id} className="bg-white rounded-xl border border-stone-200 p-4 mb-3">
+            <div className="flex justify-between"><div className="font-semibold">{s.name}</div><div className="text-red-600 text-sm font-semibold">{s.stockQuantity} left</div></div>
+            {s.offers.length ? (<>
+              <div className="flex items-center gap-2 my-2 text-sm">Quantity <input className="border rounded px-2 py-1 w-20" defaultValue={s.suggestedQty} onChange={e => setQty({ ...qty, [s.id]: e.target.value })} /></div>
+              {s.offers.map(o => (
+                <div key={o.id} className="flex justify-between items-center text-sm py-1">
+                  <span>{o.supplier}{o.city ? ", " + o.city : ""} • {rs(o.price)} each</span>
+                  {owner && <button className="text-emerald-800 font-semibold" onClick={() => order(s, o)}>Order</button>}
+                </div>
+              ))}
+            </>) : <p className="text-sm text-stone-500 mt-1">No supplier offer yet. We are working on it.</p>}
+          </div>
+        ))}
+        {!d.suggestions.length && <p className="text-stone-500 text-sm">Nothing is running low.</p>}
+      </div>
+      <div>
+        <h2 className="font-bold mb-3">Your orders</h2>
+        {d.orders.map(o => (
+          <div key={o.id} className="bg-white rounded-xl border border-stone-200 p-3 mb-2 flex justify-between items-center text-sm">
+            <div><div className="font-medium">{o.name} × {o.quantity}</div><div className="text-stone-500">{o.supplier} • {rs(o.total)}</div></div>
+            <span className={"px-2 py-1 rounded-full text-xs font-semibold " + color[o.status]}>{o.status}</span>
+          </div>
+        ))}
+        {!d.orders.length && <p className="text-stone-500 text-sm">No orders yet.</p>}
+      </div>
+    </div>
+  );
+}
+
+function Reports() {
+  const [d, setD] = useState(null);
+  useEffect(() => { api("/dashboard").then(setD).catch(() => {}); }, []);
+  if (!d) return <p className="text-stone-500">Loading…</p>;
+  const Stat = ({ l, v }) => <div className="bg-white rounded-xl border border-stone-200 p-4"><div className="text-sm text-stone-500">{l}</div><div className="text-2xl font-bold mt-1">{v}</div></div>;
+  return (
+    <div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+        <Stat l="Sales today" v={rs(d.todaySalesPaisa)} /><Stat l="Profit today" v={rs(d.todayProfitPaisa)} />
+        <Stat l="Bills today" v={d.todayCount} /><Stat l="Items low on stock" v={d.lowStockCount} />
+      </div>
+      <div className="grid md:grid-cols-2 gap-4">
+        <div className="bg-white rounded-xl border border-stone-200 p-4">
+          <h2 className="font-bold mb-2">Best sellers (7 days)</h2>
+          {d.top.map(t => <div key={t.name} className="flex justify-between text-sm py-1"><span>{t.name}</span><span className="font-semibold">{t.qty} sold</span></div>)}
+          {!d.top.length && <p className="text-sm text-stone-500">No sales yet.</p>}
+        </div>
+        <div className="bg-white rounded-xl border border-stone-200 p-4">
+          <h2 className="font-bold mb-2">Recent bills</h2>
+          {d.recent.map(r => <div key={r.invoice} className="flex justify-between text-sm py-1"><span>{r.invoice} <span className="text-stone-400">{r.method}</span></span><span className="font-semibold">{rs(r.total)}</span></div>)}
+          {!d.recent.length && <p className="text-sm text-stone-500">No bills yet.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function App() {
+  const [user, setUser] = useState(null), [checking, setChecking] = useState(!!localStorage.getItem(TK));
+  const [tab, setTab] = useState("sell"), [products, setProducts] = useState([]), [msg, setMsg] = useState("");
+  const note = m => { setMsg(m); setTimeout(() => setMsg(""), 4000); };
+  const reload = () => api("/products").then(d => setProducts(d.products)).catch(e => note(e.message));
+  useEffect(() => {
+    if (!checking) return;
+    api("/auth/me").then(d => setUser(d.user)).catch(() => localStorage.removeItem(TK)).finally(() => setChecking(false));
+  }, []);
+  useEffect(() => { if (user?.storeId) reload(); }, [user]);
+  const logout = () => { localStorage.removeItem(TK); setUser(null); };
+  if (checking) return <p className="p-8 text-stone-500">Loading…</p>;
+  if (!user) return <Login onDone={setUser} />;
+  const owner = user.role === "store_owner";
+  const tabs = [["sell", "Sell"], ["inventory", "Inventory"], ["restock", "Restock"], ["reports", "Reports"]];
+  return (
+    <div className="min-h-screen">
+      <header className="bg-emerald-800 text-white px-4 py-3 flex justify-between items-center">
+        <div><div className="font-bold">Kiryana POS</div><div className="text-xs opacity-80">{user.name || user.phone} • {user.role.replace("_", " ")}</div></div>
+        <button className="bg-emerald-900 rounded-lg px-3 py-1 text-sm" onClick={logout}>Sign out</button>
+      </header>
+      <nav className="bg-white border-b flex overflow-x-auto">
+        {tabs.map(([k, l]) => <button key={k} onClick={() => setTab(k)} className={"px-5 py-3 text-sm font-semibold whitespace-nowrap " + (tab === k ? "border-b-2 border-emerald-700 text-emerald-800" : "text-stone-500")}>{l}</button>)}
+      </nav>
+      <main className="p-4 max-w-6xl mx-auto">
+        {msg && <div className="mb-3 p-3 rounded-lg bg-amber-100 text-amber-900 text-sm">{msg}</div>}
+        {!user.storeId ? <p className="bg-white p-6 rounded-xl">Your number is not linked to a shop yet. Ask the Kiryana team to add your store.</p> : <>
+          {tab === "sell" && <Sell products={products} reload={reload} note={note} />}
+          {tab === "inventory" && <Inventory products={products} reload={reload} note={note} owner={owner} />}
+          {tab === "restock" && <Restock note={note} owner={owner} />}
+          {tab === "reports" && <Reports />}
+        </>}
+      </main>
+    </div>
+  );
+}
+ReactDOM.createRoot(document.getElementById("root")).render(<App />);
+</script>
 </body>
 </html>
